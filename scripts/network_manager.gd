@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 			_try_next_broker("서버 응답 지연, 예비 채널 연결 중...")
 	elif is_connected_to_room:
 		_heartbeat_timer += delta
-		if _heartbeat_timer >= 2.5:
+		if _heartbeat_timer >= 4.0:
 			_heartbeat_timer = 0.0
 			_publish_json("hb", {"id": my_id, "name": my_name})
 			if is_host:

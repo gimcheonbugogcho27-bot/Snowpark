@@ -68,6 +68,11 @@ var is_pvp_mode: bool = false
 var _in_lobby: bool = true
 var _remote_avatars: Dictionary = {}  # peer_id -> CharacterBody3D
 var _net_send_timer: float = 0.0
+var _net_since_full: float = 0.5
+var _net_last_pos: Vector3 = Vector3(1.0e9, 1.0e9, 1.0e9)
+var _net_last_yaw: float = 1.0e9
+var _net_last_crouch: bool = false
+var _net_last_hp: float = -1.0
 var _pvp_respawn_timer: float = 0.0
 var _pvp_respawn_last_sec: int = -1
 var _banner_tween: Tween
@@ -250,13 +255,26 @@ func _process(delta: float) -> void:
 		if _damage_vignette:
 			_damage_vignette.color = Color(0.75, 0.14, 0.2, _damage_flash_alpha * 0.45)
 
-	# Send local player transform to PvP peers at 20 Hz (only while alive)
+	# 위치 전송: 인원이 많을수록 주기를 늦추고, 움직였을 때만 보낸다 (Supabase 초당 메시지 한도 대응)
 	if is_pvp_mode and not _in_lobby and not _game_ended and player:
 		if net and net.is_connected_to_room and net.match_active and player.combat_enabled and player.hp > 0.0:
 			_net_send_timer += delta
-			if _net_send_timer >= 0.05:
+			_net_since_full += delta
+			if _net_send_timer >= _state_send_interval():
 				_net_send_timer = 0.0
-				net.send_my_state(player.global_position, player.rotation.y, player._is_crouching, player.hp)
+				var pos: Vector3 = player.global_position
+				var yaw: float = player.rotation.y
+				var moved: bool = pos.distance_squared_to(_net_last_pos) > 0.0004 \
+					or absf(angle_difference(yaw, _net_last_yaw)) > 0.02 \
+					or player._is_crouching != _net_last_crouch \
+					or player.hp != _net_last_hp
+				if moved or _net_since_full >= 0.5:
+					_net_since_full = 0.0
+					_net_last_pos = pos
+					_net_last_yaw = yaw
+					_net_last_crouch = player._is_crouching
+					_net_last_hp = player.hp
+					net.send_my_state(pos, yaw, player._is_crouching, player.hp)
 
 		if _pvp_respawn_timer > 0.0:
 			_pvp_respawn_timer -= delta
@@ -1880,6 +1898,17 @@ func _on_pvp_snowball_fired(origin: Vector3, vel: Vector3, dmg: float, radius: f
 func _on_pvp_hit_landed(victim_id: String, dmg: float, headshot: bool, freeze_dur: float, knock_dir: Vector3) -> void:
 	if is_pvp_mode and net and net.is_connected_to_room:
 		net.send_hit(victim_id, dmg, headshot, freeze_dur, knock_dir)
+
+
+func _state_send_interval() -> float:
+	var n: int = net.players.size() if net else 1
+	if n <= 6:
+		return 0.1
+	if n <= 12:
+		return 0.15
+	if n <= 20:
+		return 0.2
+	return 0.25
 
 
 func _on_remote_state_received(pid: String, pos: Vector3, yaw: float, crouch: bool, net_hp: float) -> void:

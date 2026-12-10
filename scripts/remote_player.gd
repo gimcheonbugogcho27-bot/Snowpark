@@ -22,6 +22,7 @@ var target_vel: Vector3 = Vector3.ZERO
 var target_yaw: float = 0.0
 var is_crouching: bool = false
 var _since_packet: float = 0.0
+var _on_screen: bool = true
 
 var _model_pivot: Node3D
 var _santa_model: Node3D
@@ -110,6 +111,11 @@ func _ready() -> void:
 
 	_collect_meshes(_santa_model)
 	_init_skeleton()
+	var notif := VisibleOnScreenNotifier3D.new()
+	notif.aabb = AABB(Vector3(-0.8, 0.0, -0.8), Vector3(1.6, 2.0, 1.6))
+	notif.screen_entered.connect(func(): _on_screen = true)
+	notif.screen_exited.connect(func(): _on_screen = false)
+	add_child(notif)
 	_fit_height_and_orientation()
 	_build_overhead_ui()
 	_apply_overlay(_tint_mat)
@@ -366,7 +372,8 @@ func _process(delta: float) -> void:
 	if walk_w > 0.05:
 		_walk_time += delta * (4.5 + move_speed_est * 1.8)
 
-	_animate_skeleton(delta, walk_w)
+	if _on_screen:
+		_animate_skeleton(delta, walk_w)
 
 
 func _animate_skeleton(delta: float, walk_w: float) -> void:
