@@ -122,6 +122,8 @@ var _quiz_layer: CanvasLayer
 var _quiz_question_label: Label
 var _quiz_buttons: Array[Button] = []
 var _quiz_feedback: Label
+var _quiz_hint_btn: Button
+var _quiz_hint_label: Label
 var _quiz_next_btn: Button
 var _game_ended: bool = false
 
@@ -693,6 +695,20 @@ func _ensure_quiz_ui() -> void:
 	_quiz_question_label.add_theme_color_override("font_color", UiTheme.SNOW)
 	v.add_child(_quiz_question_label)
 
+	_quiz_hint_btn = Button.new()
+	_quiz_hint_btn.text = "힌트 보기 (첫 글자와 글자 수)"
+	_quiz_hint_btn.custom_minimum_size = Vector2(0, 38)
+	_quiz_hint_btn.add_theme_font_size_override("font_size", 15)
+	_style_glass_button(_quiz_hint_btn, UiTheme.PINE, false)
+	_quiz_hint_btn.pressed.connect(_on_quiz_hint)
+	v.add_child(_quiz_hint_btn)
+
+	_quiz_hint_label = Label.new()
+	_quiz_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quiz_hint_label.add_theme_font_size_override("font_size", 18)
+	_quiz_hint_label.add_theme_color_override("font_color", UiTheme.GOLD)
+	v.add_child(_quiz_hint_label)
+
 	_quiz_buttons.clear()
 	for i in range(5):
 		var b := Button.new()
@@ -750,8 +766,25 @@ func _open_quiz() -> void:
 		_quiz_buttons[i].disabled = false
 		_quiz_buttons[i].set_meta("value", str(opts[i]))
 	_quiz_feedback.text = ""
+	_quiz_hint_label.text = ""
+	_quiz_hint_btn.visible = true
+	_quiz_hint_btn.disabled = false
 	_quiz_next_btn.visible = false
 	_quiz_layer.visible = true
+
+
+func _on_quiz_hint() -> void:
+	if not _quiz_active or _quiz_current.is_empty():
+		return
+	# 힌트는 점수나 체력에 영향 없이 첫 글자와 글자 수만 보여 줌
+	var ans: String = str(_quiz_current["answer"])
+	var masked: Array = []
+	masked.append(ans.substr(0, 1))
+	for i in range(1, ans.length()):
+		masked.append("_")
+	_quiz_hint_label.text = "힌트: %s  (%d글자)" % [" ".join(masked), ans.length()]
+	_quiz_hint_btn.disabled = true
+	_quiz_hint_btn.visible = false
 
 
 func _on_quiz_answer(index: int) -> void:
