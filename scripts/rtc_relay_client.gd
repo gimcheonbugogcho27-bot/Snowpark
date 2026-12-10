@@ -140,6 +140,7 @@ func _on_local_ice(media: String, index: int, cand_name: String) -> void:
 
 
 func _send_signal(to_id: String, kind: String, data: String) -> void:
+	print("[rtc-debug] send signal ", kind, " to ", to_id)
 	var rows: Array = [{"from_id": _peer_id, "to_id": to_id, "kind": kind, "data": data}]
 	_http_send(HTTPClient.METHOD_POST, SIGNAL_TABLE, JSON.stringify(rows), Callable())
 
@@ -151,6 +152,7 @@ func _poll_signals() -> void:
 
 
 func _on_signals_fetched(ok: bool, text: String) -> void:
+	print("[rtc-debug] fetch ok=", ok, " len=", text.length(), " head=", text.substr(0, 120))
 	if not ok or _pc == null:
 		return
 	var rows: Variant = JSON.parse_string(text)
@@ -222,5 +224,6 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 	_current_cb = Callable()
 	if cb.is_valid():
 		var ok: bool = result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300
+		print("[rtc-debug] http done result=", result, " code=", code)
 		cb.call(ok, body.get_string_from_utf8())
 	_pump()
