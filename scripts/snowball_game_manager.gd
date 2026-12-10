@@ -630,14 +630,14 @@ func _make_upgrade_card_button(u: Dictionary) -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(215, 220)
 	var col: Color = u["color"]
-	var normal_style := _make_glass_style(Color(0.08, 0.14, 0.24, 0.94), 16, 16, 18)
+	var normal_style := _make_glass_style(Color(0.03, 0.20, 0.13, 0.96), 16, 16, 18)
 	normal_style.border_width_left = 2
 	normal_style.border_width_top = 3
 	normal_style.border_width_right = 2
 	normal_style.border_width_bottom = 2
 	normal_style.border_color = col
 	var hover_style := normal_style.duplicate() as StyleBoxFlat
-	hover_style.bg_color = Color(0.14, 0.22, 0.36, 0.98)
+	hover_style.bg_color = Color(0.07, 0.33, 0.21, 0.98)
 	btn.add_theme_stylebox_override("normal", normal_style)
 	btn.add_theme_stylebox_override("hover", hover_style)
 	btn.add_theme_stylebox_override("pressed", hover_style)
@@ -911,22 +911,8 @@ func _clear_all_dynamic_nodes() -> void:
 
 
 func _make_glass_style(bg: Color, radius: int = 10, pad_x: int = 14, pad_y: int = 10) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.corner_radius_top_left = radius
-	s.corner_radius_top_right = radius
-	s.corner_radius_bottom_left = radius
-	s.corner_radius_bottom_right = radius
-	s.border_width_left = 1
-	s.border_width_top = 1
-	s.border_width_right = 1
-	s.border_width_bottom = 1
-	s.border_color = Color(0.75, 0.9, 1.0, 0.25)
-	s.content_margin_left = pad_x
-	s.content_margin_right = pad_x
-	s.content_margin_top = pad_y
-	s.content_margin_bottom = pad_y
-	return s
+	return UiTheme.panel(bg, radius, pad_x, pad_y)
+
 
 
 func _build_hud() -> void:
@@ -1336,72 +1322,14 @@ func _build_hud() -> void:
 # LOBBY UI & PVP MULTIPLAYER LOOP
 # ==============================================================================
 
-func _style_glass_button(btn: Button, accent: Color, is_primary: bool = false) -> void:
-	var n := StyleBoxFlat.new()
-	n.bg_color = Color(accent.r, accent.g, accent.b, 0.24 if is_primary else 0.12)
-	n.corner_radius_top_left = 14
-	n.corner_radius_top_right = 14
-	n.corner_radius_bottom_left = 14
-	n.corner_radius_bottom_right = 14
-	n.border_width_left = 1
-	n.border_width_top = 1
-	n.border_width_right = 1
-	n.border_width_bottom = 1
-	n.border_color = Color(minf(accent.r + 0.25, 1.0), minf(accent.g + 0.25, 1.0), minf(accent.b + 0.25, 1.0), 0.58 if is_primary else 0.36)
-	n.shadow_color = Color(0.02, 0.06, 0.14, 0.28)
-	n.shadow_size = 8
-	n.content_margin_left = 16
-	n.content_margin_right = 16
-	n.content_margin_top = 8
-	n.content_margin_bottom = 8
+func _style_glass_button(btn: Button, _accent: Color, is_primary: bool = false) -> void:
+	UiTheme.apply_button(btn, is_primary)
 
-	var h := n.duplicate() as StyleBoxFlat
-	h.bg_color = Color(accent.r, accent.g, accent.b, 0.50 if is_primary else 0.32)
-	h.border_color = Color(0.92, 0.98, 1.0, 0.80)
-
-	var p := n.duplicate() as StyleBoxFlat
-	p.bg_color = Color(accent.r * 0.85, accent.g * 0.85, accent.b * 0.85, 0.58)
-
-	var d := n.duplicate() as StyleBoxFlat
-	d.bg_color = Color(0.15, 0.22, 0.32, 0.22)
-	d.border_color = Color(0.5, 0.65, 0.8, 0.18)
-
-	btn.add_theme_stylebox_override("normal", n)
-	btn.add_theme_stylebox_override("hover", h)
-	btn.add_theme_stylebox_override("pressed", p)
-	btn.add_theme_stylebox_override("disabled", d)
-	btn.add_theme_stylebox_override("focus", h)
-	btn.add_theme_color_override("font_color", Color(0.96, 0.99, 1.0, 1.0))
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0, 1.0))
-	btn.add_theme_color_override("font_disabled_color", Color(0.65, 0.75, 0.85, 0.55))
 
 
 func _style_glass_input(le: LineEdit) -> void:
-	var n := StyleBoxFlat.new()
-	n.bg_color = Color(0.04, 0.10, 0.22, 0.28)
-	n.corner_radius_top_left = 12
-	n.corner_radius_top_right = 12
-	n.corner_radius_bottom_left = 12
-	n.corner_radius_bottom_right = 12
-	n.border_width_left = 1
-	n.border_width_top = 1
-	n.border_width_right = 1
-	n.border_width_bottom = 1
-	n.border_color = Color(0.75, 0.90, 1.0, 0.32)
-	n.content_margin_left = 14
-	n.content_margin_right = 14
-	n.content_margin_top = 6
-	n.content_margin_bottom = 6
+	UiTheme.apply_input(le)
 
-	var f := n.duplicate() as StyleBoxFlat
-	f.bg_color = Color(0.07, 0.15, 0.28, 0.62)
-	f.border_color = Color(0.45, 0.88, 1.0, 0.85)
-
-	le.add_theme_stylebox_override("normal", n)
-	le.add_theme_stylebox_override("focus", f)
-	le.add_theme_color_override("font_color", Color(0.96, 0.99, 1.0, 1.0))
-	le.add_theme_color_override("font_placeholder_color", Color(0.72, 0.84, 0.96, 0.65))
-	le.add_theme_font_size_override("font_size", 15)
 
 
 func _attach_mobile_web_prompt(le: LineEdit, prompt_title: String) -> void:
