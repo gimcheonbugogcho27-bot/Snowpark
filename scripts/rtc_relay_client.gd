@@ -42,7 +42,6 @@ func connect_broker(_url: String) -> Error:
 	if err != OK:
 		_pc = null
 		return err
-	print("[rtc] connect_broker: creating offer")
 	_pc.session_description_created.connect(_on_local_sdp)
 	_pc.ice_candidate_created.connect(_on_local_ice)
 	_channel = _pc.create_data_channel("relay", {"ordered": true})
@@ -78,7 +77,6 @@ func poll(delta: float) -> void:
 
 	if not is_mqtt_ready:
 		if _channel and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
-			print("[rtc] data channel OPEN")
 			is_mqtt_ready = true
 			connecting = false
 			mqtt_connected.emit()
@@ -133,7 +131,6 @@ func _send_text(text: String) -> void:
 func _on_local_sdp(type: String, sdp: String) -> void:
 	if _pc == null:
 		return
-	print("[rtc] local ", type, " created")
 	_pc.set_local_description(type, sdp)
 	_send_signal(HUB_ID, type, sdp)
 
@@ -159,15 +156,13 @@ func _on_signals_fetched(ok: bool, text: String) -> void:
 	var rows: Variant = JSON.parse_string(text)
 	if not (rows is Array) or rows.is_empty():
 		return
-	print("[rtc] signals=", rows.size(), " kinds=", str(rows.map(func(x): return x["kind"])))
 	var ids: Array = []
 	for r in rows:
 		ids.append(int(r["id"]))
 		var kind: String = str(r["kind"])
 		var data: String = str(r["data"])
 		if kind == "answer" and not _remote_set:
-			var e: Error = _pc.set_remote_description("answer", data)
-			print("[rtc] set_remote_description err=", e, " state=", _pc.get_connection_state())
+			_pc.set_remote_description("answer", data)
 			_remote_set = true
 			for c in _pending_ice:
 				_pc.add_ice_candidate(c["media"], c["index"], c["name"])
