@@ -10,7 +10,7 @@ const NETWORK_SCRIPT := preload("res://scripts/network_manager.gd")
 const LOBBY_BG_TEX := preload("res://assets/ui/lobby_bg.jpg")
 
 const TOTAL_CAMPAIGN_ROUNDS: int = 5
-const HOST_CREATE_PASSWORD: String = "hamosamsnow"
+const HOST_CREATE_PASSWORD: String = "44class"
 
 const PVP_SPAWN_POINTS: Array[Vector3] = [
 	Vector3(0.0, 0.85, 14.5),
