@@ -18,6 +18,8 @@ signal connection_lost(reason: String)
 const ROUND_DURATION_SEC: float = 60.0
 const KILLS_TO_WIN_ROUND: int = 7
 const WINS_TO_CHAMPION: int = 3
+const MAX_PVP_ROUNDS: int = 4
+const READY_TIMEOUT_SEC: float = 60.0
 
 const MQTT_SCRIPT := preload("res://scripts/rtc_relay_client.gd")
 
@@ -42,6 +44,9 @@ var _next_slot: int = 0
 var round_time_left: float = ROUND_DURATION_SEC
 var _last_emitted_timer_sec: int = -1
 var _round_ending: bool = false
+var _awaiting_ready: bool = false
+var _ready_ids: Dictionary = {}
+var _ready_wait: float = 0.0
 var _elim_seq: int = 0
 var _seen_elims: Dictionary = {}
 
@@ -57,6 +62,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	mqtt.poll(delta)
+	if is_host and _awaiting_ready:
+		_ready_wait += delta
+		if _ready_wait >= READY_TIMEOUT_SEC:
+			_start_next_round_now()
 
 	if mqtt.connecting and not mqtt.is_mqtt_ready:
 		_connect_timeout += delta
@@ -367,6 +376,9 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 		"hb":
 			if is_host and players.has(sid):
 				players[sid]["last_seen"] = _now_sec()
+		"ready":
+			if is_host and not sid.is_empty():
+				_mark_ready(sid)
 		"leave":
 			if is_host and players.has(sid):
 				players.erase(sid)
@@ -374,6 +386,7 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 				roster_updated.emit(players)
 				if match_active:
 					_check_round_winner()
+				_check_all_ready()
 			elif not is_host and players.has(sid):
 				# 방장이 아닌 쪽도 나간 플레이어를 바로 목록에서 빼서 캐릭터가 사라지게 함
 				players.erase(sid)
@@ -545,7 +558,22 @@ func _finish_pvp_round() -> void:
 	if not wid.is_empty() and players.has(wid):
 		players[wid]["wins"] = int(players[wid].get("wins", 0)) + 1
 
-	var match_over: bool = (players.size() <= 1) or ((not wid.is_empty()) and int(players[wid].get("wins", 0)) >= WINS_TO_CHAMPION)
+	var match_over: bool = (players.size() <= 1) or ((not wid.is_empty()) and int(players[wid].get("wins", 0)) >= WINS_TO_CHAMPION) or (current_pvp_round >= MAX_PVP_ROUNDS)
+	if match_over and players.size() > 1 and (wid.is_empty() or int(players[wid].get("wins", 0)) < WINS_TO_CHAMPION):
+		# 최대 라운드까지 끝나면 승수가 가장 많은 사람이 우승 (동점이면 무승부)
+		var top_id: String = ""
+		var top_wins: int = -1
+		var top_tie: bool = false
+		for pid in players.keys():
+			var w: int = int(players[pid].get("wins", 0))
+			if w > top_wins:
+				top_wins = w
+				top_id = pid
+				top_tie = false
+			elif w == top_wins:
+				top_tie = true
+		wid = "" if top_tie else top_id
+		wname = "무승부" if top_tie else str(players[top_id].get("name", "플레이어"))
 	if players.size() <= 1 and wid.is_empty() and players.size() == 1:
 		var solo_id: String = str(players.keys()[0])
 		wid = solo_id
@@ -563,5 +591,37 @@ func _finish_pvp_round() -> void:
 		"over": match_over,
 		"players": players,
 	})
+	if not match_over:
+		_awaiting_ready = true
+		_ready_ids.clear()
+		_ready_wait = 0.0
 	roster_updated.emit(players)
 	round_ended.emit(wid, wname, finished_round, match_over)
+
+func send_round_ready() -> void:
+	_publish_json("ready", {"round": current_pvp_round})
+	if is_host:
+		_mark_ready(my_id)
+
+
+func _mark_ready(sid: String) -> void:
+	if not is_host or not _awaiting_ready:
+		return
+	_ready_ids[sid] = true
+	_check_all_ready()
+
+
+func _check_all_ready() -> void:
+	if not is_host or not _awaiting_ready:
+		return
+	for pid in players.keys():
+		if not _ready_ids.has(pid):
+			return
+	_start_next_round_now()
+
+
+func _start_next_round_now() -> void:
+	_awaiting_ready = false
+	_ready_ids.clear()
+	_ready_wait = 0.0
+	host_start_next_round(current_pvp_round)

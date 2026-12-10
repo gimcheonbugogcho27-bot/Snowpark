@@ -149,6 +149,7 @@ var _damage_vignette: ColorRect
 var _damage_flash_alpha: float = 0.0
 var _mouse_prompt: Label
 var _touch_toggle_btn: Button
+var _pvp_penalty_pending: bool = false
 var _exit_btn: Button
 var _upgrade_overlay: ColorRect
 var _upgrade_cards_box: HBoxContainer
@@ -918,6 +919,17 @@ func _on_upgrade_selected(upgrade_id: String) -> void:
 	_choosing_upgrade = false
 	_upgrade_overlay.visible = false
 	SnowSfx.play_2d(self, "upgrade", -4.5)
+	if is_pvp_mode:
+		if player:
+			player.apply_upgrade(upgrade_id)
+		_pvp_penalty_pending = _quiz_penalty
+		_quiz_penalty = false
+		_update_top_hud()
+		_apply_touch_mode(touch_ui_enabled)
+		_show_banner("준비 완료", "다른 플레이어를 기다리는 중...", 2.0)
+		if net:
+			net.send_round_ready()
+		return
 	if player:
 		player.apply_upgrade(upgrade_id)
 		player.combat_enabled = true
@@ -1983,6 +1995,7 @@ func _on_pvp_match_started(round_num: int, spawn_map: Dictionary) -> void:
 	_in_lobby = false
 	_game_ended = false
 	_choosing_upgrade = false
+	_pvp_penalty_pending = false
 	shots_fired = 0
 	shots_hit = 0
 	total_kills = 0
@@ -2018,6 +2031,9 @@ func _begin_pvp_round(round_num: int, spawn_map: Dictionary) -> void:
 		var my_slot: int = int(spawn_map.get(net.my_id, 0))
 		var my_sp: Vector3 = PVP_SPAWN_POINTS[my_slot % PVP_SPAWN_POINTS.size()]
 		player.respawn_at(my_sp, Vector3(0.0, 0.85, 0.0))
+		if _pvp_penalty_pending:
+			player.hp = minf(player.hp, QUIZ_PENALTY_HP)
+			_pvp_penalty_pending = false
 
 	_apply_touch_mode(touch_ui_enabled)
 	_update_top_hud()
@@ -2213,12 +2229,11 @@ func _on_pvp_round_ended(winner_id: String, winner_name: String, round_num: int,
 		_show_pvp_result_overlay(winner_name, i_won)
 		return
 
-	_show_banner("ROUND %d 승리: %s!" % [round_num, winner_name], "잠시 후 다음 라운드가 시작됩니다...", 2.4)
+	_show_banner("ROUND %d 승리: %s!" % [round_num, winner_name], "잠시 후 영어 퀴즈와 강화 카드가 나옵니다", 2.4)
 	SnowSfx.play_2d(self, "round_clear", -5.0)
-	if net and net.is_host:
-		await get_tree().create_timer(2.8).timeout
-		if is_pvp_mode and not _in_lobby and not _game_ended and is_inside_tree():
-			net.host_start_next_round(round_num + 1)
+	await get_tree().create_timer(1.6).timeout
+	if is_pvp_mode and not _in_lobby and not _game_ended and is_inside_tree():
+		_open_quiz()
 
 
 func _show_pvp_result_overlay(champion_name: String, i_won: bool) -> void:
