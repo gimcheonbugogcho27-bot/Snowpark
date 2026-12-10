@@ -149,6 +149,7 @@ var _damage_vignette: ColorRect
 var _damage_flash_alpha: float = 0.0
 var _mouse_prompt: Label
 var _touch_toggle_btn: Button
+var _exit_btn: Button
 var _upgrade_overlay: ColorRect
 var _upgrade_cards_box: HBoxContainer
 var _overlay_panel: ColorRect
@@ -331,6 +332,8 @@ func _apply_touch_mode(enabled: bool) -> void:
 		_top_card.visible = not _in_lobby
 	if _bottom_box:
 		_bottom_box.visible = not _in_lobby
+	if _exit_btn:
+		_exit_btn.visible = not _in_lobby
 	if _touch_toggle_btn:
 		_touch_toggle_btn.visible = not _in_lobby
 		_touch_toggle_btn.text = "태블릿 터치: ON (T)" if enabled else "태블릿 터치: OFF (T)"
@@ -1236,6 +1239,20 @@ func _build_hud() -> void:
 	_touch_toggle_btn.focus_mode = Control.FOCUS_NONE
 	_touch_toggle_btn.pressed.connect(func(): _apply_touch_mode(not touch_ui_enabled))
 	_hud.add_child(_touch_toggle_btn)
+
+	_exit_btn = Button.new()
+	_exit_btn.text = "나가기"
+	_exit_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_exit_btn.offset_left = -300
+	_exit_btn.offset_right = -205
+	_exit_btn.offset_top = 18
+	_exit_btn.offset_bottom = 54
+	_exit_btn.add_theme_stylebox_override("normal", _make_glass_style(Color(0.45, 0.10, 0.12, 0.85), 10, 10, 6))
+	_exit_btn.add_theme_font_size_override("font_size", 13)
+	_exit_btn.focus_mode = Control.FOCUS_NONE
+	_exit_btn.visible = false
+	_exit_btn.pressed.connect(_enter_lobby)
+	_hud.add_child(_exit_btn)
 
 	# Top-right PvP Kill Log (below touch toggle button, non-blocking)
 	_kill_log_box = VBoxContainer.new()
