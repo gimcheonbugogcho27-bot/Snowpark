@@ -164,6 +164,14 @@ func _ready() -> void:
 	_freeze_mat.emission = Color(0.32, 0.82, 1.0, 1.0)
 	_freeze_mat.emission_energy_multiplier = 0.9
 
+	# 선택된 적 캐릭터가 그럼프면 산타 모델 대신 그럼프 모델을 쓴다 (뼈대가 없으므로 기본 흔들기 애니메이션 사용)
+	if EnemySkin.is_grump():
+		var grump := GrumpModel.new()
+		grump.name = "GrumpModel"
+		model_pivot.add_child(grump)
+		var old_model: Node3D = santa_model
+		santa_model = grump
+		old_model.queue_free()
 	_collect_meshes(santa_model)
 	_init_skeleton_and_calibrate()
 	_fit_model_height_and_orientation()

@@ -94,3 +94,11 @@ static func apply_input(le: LineEdit) -> void:
 	le.add_theme_color_override("font_color", SNOW)
 	le.add_theme_color_override("font_placeholder_color", Color(0.8, 0.9, 0.85, 0.6))
 	le.add_theme_font_size_override("font_size", 15)
+
+
+static func stripe(c: Color, h: int = 8) -> ColorRect:
+	var r := ColorRect.new()
+	r.custom_minimum_size = Vector2(0, h)
+	r.color = c
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r

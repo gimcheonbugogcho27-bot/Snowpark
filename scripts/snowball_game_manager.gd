@@ -628,30 +628,63 @@ func _open_upgrade_picker() -> void:
 
 func _make_upgrade_card_button(u: Dictionary) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(215, 220)
+	btn.custom_minimum_size = Vector2(230, 300)
 	var col: Color = u["color"]
-	var normal_style := _make_glass_style(Color(0.03, 0.20, 0.13, 0.96), 16, 16, 18)
-	normal_style.border_width_left = 2
-	normal_style.border_width_top = 3
-	normal_style.border_width_right = 2
-	normal_style.border_width_bottom = 2
+
+	var normal_style := UiTheme.panel(Color(0.03, 0.2, 0.13, 0.97), 22, 0, 0)
+	normal_style.border_width_left = 4
+	normal_style.border_width_top = 4
+	normal_style.border_width_right = 4
+	normal_style.border_width_bottom = 4
 	normal_style.border_color = col
+	normal_style.shadow_size = 14
 	var hover_style := normal_style.duplicate() as StyleBoxFlat
-	hover_style.bg_color = Color(0.07, 0.33, 0.21, 0.98)
+	hover_style.bg_color = Color(0.07, 0.3, 0.19, 0.99)
+	hover_style.border_color = UiTheme.GOLD
+	var pressed_style := normal_style.duplicate() as StyleBoxFlat
+	pressed_style.bg_color = Color(0.02, 0.14, 0.09, 1.0)
 	btn.add_theme_stylebox_override("normal", normal_style)
 	btn.add_theme_stylebox_override("hover", hover_style)
-	btn.add_theme_stylebox_override("pressed", hover_style)
+	btn.add_theme_stylebox_override("pressed", pressed_style)
+	btn.add_theme_stylebox_override("focus", hover_style)
 
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_left = 14
-	vbox.offset_right = -14
-	vbox.offset_top = 18
-	vbox.offset_bottom = -18
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(vbox)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 16
+	v.offset_right = -16
+	v.offset_top = 18
+	v.offset_bottom = -18
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(v)
+
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(76, 76)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = col
+	badge_style.corner_radius_top_left = 38
+	badge_style.corner_radius_top_right = 38
+	badge_style.corner_radius_bottom_left = 38
+	badge_style.corner_radius_bottom_right = 38
+	badge_style.border_width_left = 3
+	badge_style.border_width_top = 3
+	badge_style.border_width_right = 3
+	badge_style.border_width_bottom = 3
+	badge_style.border_color = UiTheme.SNOW
+	badge.add_theme_stylebox_override("panel", badge_style)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(badge)
+
+	var badge_lbl := Label.new()
+	badge_lbl.text = str(u["title"]).substr(0, 1)
+	badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge_lbl.add_theme_font_size_override("font_size", 34)
+	badge_lbl.add_theme_color_override("font_color", UiTheme.NIGHT)
+	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(badge_lbl)
 
 	var title_lbl := Label.new()
 	title_lbl.text = str(u["title"])
@@ -659,28 +692,42 @@ func _make_upgrade_card_button(u: Dictionary) -> Button:
 	title_lbl.add_theme_font_size_override("font_size", 22)
 	title_lbl.add_theme_color_override("font_color", col)
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(title_lbl)
+	v.add_child(title_lbl)
 
 	var desc_lbl := Label.new()
 	desc_lbl.text = str(u["desc"])
 	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 15)
-	desc_lbl.add_theme_color_override("font_color", Color(0.92, 0.97, 1.0, 0.95))
+	desc_lbl.add_theme_color_override("font_color", UiTheme.SNOW)
 	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(desc_lbl)
+	v.add_child(desc_lbl)
+
+	var tap_panel := PanelContainer.new()
+	var tap_style := StyleBoxFlat.new()
+	tap_style.bg_color = UiTheme.GOLD
+	tap_style.corner_radius_top_left = 12
+	tap_style.corner_radius_top_right = 12
+	tap_style.corner_radius_bottom_left = 12
+	tap_style.corner_radius_bottom_right = 12
+	tap_style.content_margin_top = 6
+	tap_style.content_margin_bottom = 6
+	tap_panel.add_theme_stylebox_override("panel", tap_style)
+	tap_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tap_panel)
 
 	var tap_lbl := Label.new()
 	tap_lbl.text = "선택하기"
 	tap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tap_lbl.add_theme_font_size_override("font_size", 14)
-	tap_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72, 0.9))
+	tap_lbl.add_theme_font_size_override("font_size", 15)
+	tap_lbl.add_theme_color_override("font_color", UiTheme.NIGHT)
 	tap_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(tap_lbl)
+	tap_panel.add_child(tap_lbl)
 
 	var up_id: String = str(u["id"])
 	btn.pressed.connect(func(): _on_upgrade_selected(up_id))
 	return btn
+
 
 
 func _on_upgrade_selected(upgrade_id: String) -> void:
@@ -1227,49 +1274,55 @@ func _build_hud() -> void:
 	_mouse_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_mouse_prompt)
 
-	# 3-Choice Round Upgrade Overlay (touch-friendly big cards!)
+
+	# 3-Choice Round Upgrade Overlay (선물 상자 카드)
 	_upgrade_overlay = ColorRect.new()
 	_upgrade_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_upgrade_overlay.color = Color(0.02, 0.10, 0.07, 0.74)
+	_upgrade_overlay.color = Color(0.02, 0.08, 0.05, 0.8)
 	_upgrade_overlay.visible = false
 	_hud.add_child(_upgrade_overlay)
 
 	var up_vbox := VBoxContainer.new()
 	up_vbox.set_anchors_preset(Control.PRESET_CENTER)
-	up_vbox.offset_left = -355
-	up_vbox.offset_right = 355
-	up_vbox.offset_top = -175
-	up_vbox.offset_bottom = 175
+	up_vbox.offset_left = -400
+	up_vbox.offset_right = 400
+	up_vbox.offset_top = -215
+	up_vbox.offset_bottom = 215
 	up_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	up_vbox.add_theme_constant_override("separation", 20)
+	up_vbox.add_theme_constant_override("separation", 16)
 	_upgrade_overlay.add_child(up_vbox)
 
+	up_vbox.add_child(UiTheme.stripe(UiTheme.CANDY, 8))
 	var up_header := Label.new()
-	up_header.text = "라운드 강화 선택 (1개 터치)"
+	up_header.text = "선물 상자를 골라 주세요!"
 	up_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	up_header.add_theme_font_size_override("font_size", 30)
-	up_header.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0, 1.0))
+	up_header.add_theme_font_size_override("font_size", 34)
+	up_header.add_theme_color_override("font_color", UiTheme.GOLD)
+	up_header.add_theme_color_override("font_outline_color", Color(0.55, 0.05, 0.08, 0.95))
+	up_header.add_theme_constant_override("outline_size", 8)
 	up_vbox.add_child(up_header)
 
 	_upgrade_cards_box = HBoxContainer.new()
 	_upgrade_cards_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_upgrade_cards_box.add_theme_constant_override("separation", 18)
+	_upgrade_cards_box.add_theme_constant_override("separation", 20)
 	up_vbox.add_child(_upgrade_cards_box)
 
-	# Victory / Game Over overlay
+	up_vbox.add_child(UiTheme.stripe(UiTheme.PINE, 8))
+
+	# Victory / Game Over overlay (결과 카드)
 	_overlay_panel = ColorRect.new()
 	_overlay_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_overlay_panel.color = Color(0.04, 0.08, 0.14, 0.65)
+	_overlay_panel.color = Color(0.02, 0.08, 0.05, 0.72)
 	_overlay_panel.visible = false
 	_hud.add_child(_overlay_panel)
 
 	var modal := PanelContainer.new()
 	modal.set_anchors_preset(Control.PRESET_CENTER)
-	modal.offset_left = -220
-	modal.offset_right = 220
-	modal.offset_top = -155
-	modal.offset_bottom = 155
-	modal.add_theme_stylebox_override("panel", _make_glass_style(Color(0.07, 0.12, 0.20, 0.94), 16, 28, 22))
+	modal.offset_left = -270
+	modal.offset_right = 270
+	modal.offset_top = -255
+	modal.offset_bottom = 255
+	modal.add_theme_stylebox_override("panel", UiTheme.panel(Color(0.03, 0.2, 0.13, 0.96), 26, 30, 24))
 	_overlay_panel.add_child(modal)
 
 	var mv := VBoxContainer.new()
@@ -1277,16 +1330,21 @@ func _build_hud() -> void:
 	mv.add_theme_constant_override("separation", 14)
 	modal.add_child(mv)
 
+	mv.add_child(UiTheme.stripe(UiTheme.CANDY, 8))
 	_overlay_title = Label.new()
 	_overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_overlay_title.add_theme_font_size_override("font_size", 32)
+	_overlay_title.add_theme_font_size_override("font_size", 40)
+	_overlay_title.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.02, 0.9))
+	_overlay_title.add_theme_constant_override("outline_size", 8)
 	mv.add_child(_overlay_title)
 
 	_overlay_stats = Label.new()
 	_overlay_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_overlay_stats.add_theme_font_size_override("font_size", 16)
-	_overlay_stats.add_theme_color_override("font_color", Color(0.9, 0.96, 1.0, 0.95))
+	_overlay_stats.add_theme_font_size_override("font_size", 17)
+	_overlay_stats.add_theme_color_override("font_color", UiTheme.SNOW)
 	mv.add_child(_overlay_stats)
+
+	mv.add_child(UiTheme.stripe(UiTheme.PINE, 8))
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1295,7 +1353,8 @@ func _build_hud() -> void:
 
 	_restart_btn = Button.new()
 	_restart_btn.text = "다시 시작 (R)"
-	_restart_btn.custom_minimum_size = Vector2(140, 46)
+	_restart_btn.custom_minimum_size = Vector2(140, 48)
+	_style_glass_button(_restart_btn, UiTheme.CANDY, true)
 	_restart_btn.pressed.connect(func():
 		if is_pvp_mode:
 			if net and net.is_host:
@@ -1307,15 +1366,18 @@ func _build_hud() -> void:
 
 	_continue_btn = Button.new()
 	_continue_btn.text = "무한 라운드 계속"
-	_continue_btn.custom_minimum_size = Vector2(150, 46)
+	_continue_btn.custom_minimum_size = Vector2(150, 48)
+	_style_glass_button(_continue_btn, UiTheme.PINE, false)
 	_continue_btn.pressed.connect(_continue_endless)
 	btn_row.add_child(_continue_btn)
 
 	_lobby_btn = Button.new()
 	_lobby_btn.text = "로비로"
-	_lobby_btn.custom_minimum_size = Vector2(110, 46)
+	_lobby_btn.custom_minimum_size = Vector2(110, 48)
+	_style_glass_button(_lobby_btn, UiTheme.PINE, false)
 	_lobby_btn.pressed.connect(_enter_lobby)
 	btn_row.add_child(_lobby_btn)
+
 
 
 # ==============================================================================
@@ -1464,6 +1526,43 @@ func _build_lobby_ui() -> void:
 	_style_glass_input(_nick_input)
 	_attach_mobile_web_prompt(_nick_input, "닉네임을 입력하세요 (한글/영문/숫자)")
 	nick_row.add_child(_nick_input)
+
+	var skin_row := HBoxContainer.new()
+	skin_row.add_theme_constant_override("separation", 10)
+	_lobby_menu_box.add_child(skin_row)
+
+	var skin_lbl := Label.new()
+	skin_lbl.text = "적 캐릭터"
+	skin_lbl.custom_minimum_size = Vector2(64, 0)
+	skin_lbl.add_theme_font_size_override("font_size", 15)
+	skin_lbl.add_theme_color_override("font_color", Color(0.88, 0.96, 1.0, 0.95))
+	skin_row.add_child(skin_lbl)
+
+	var santa_pick := Button.new()
+	santa_pick.text = "산타"
+	santa_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	santa_pick.custom_minimum_size = Vector2(0, 40)
+	skin_row.add_child(santa_pick)
+
+	var grump_pick := Button.new()
+	grump_pick.text = "그럼프 (초록 심술쟁이)"
+	grump_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grump_pick.custom_minimum_size = Vector2(0, 40)
+	skin_row.add_child(grump_pick)
+
+	var refresh_skin_btns := func():
+		_style_glass_button(santa_pick, UiTheme.SNOW, not EnemySkin.is_grump())
+		_style_glass_button(grump_pick, UiTheme.SNOW, EnemySkin.is_grump())
+	santa_pick.pressed.connect(func():
+		EnemySkin.kind = "santa"
+		refresh_skin_btns.call()
+	)
+	grump_pick.pressed.connect(func():
+		EnemySkin.kind = "grump"
+		refresh_skin_btns.call()
+	)
+	refresh_skin_btns.call()
+
 
 	var solo_btn := Button.new()
 	solo_btn.text = "혼자 하기  (AI 산타 5라운드)"
