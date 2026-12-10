@@ -4,7 +4,7 @@ services:
   - type: web
     name: snow-park
     runtime: static
-    repo: https://github.com/OWNER/snow-park   # TODO: 실제 GitHub 저장소 주소로 바꾸기
+    repo: https://github.com/gimcheonbugogcho27-bot/Snowpark
     branch: main
     # Godot 웹 빌드는 Godot 에디터에서 export한 결과물(docs/)을 커밋해 두는 방식입니다.
     buildCommand: echo "docs/ 에 미리 export된 웹 빌드를 그대로 배포합니다"
