@@ -967,13 +967,13 @@ func _build_hud() -> void:
 	_round_label = Label.new()
 	_round_label.text = "ROUND 1 / 5"
 	_round_label.add_theme_font_size_override("font_size", 22)
-	_round_label.add_theme_color_override("font_color", Color(0.68, 0.92, 1.0, 1.0))
+	_round_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.4, 1.0))
 	top_vbox.add_child(_round_label)
 
 	_enemies_label = Label.new()
 	_enemies_label.text = "남은 산타  0"
 	_enemies_label.add_theme_font_size_override("font_size", 16)
-	_enemies_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.85, 0.95))
+	_enemies_label.add_theme_color_override("font_color", Color(1.0, 0.62, 0.62, 0.98))
 	top_vbox.add_child(_enemies_label)
 
 	_score_label = Label.new()
@@ -1150,7 +1150,7 @@ func _build_hud() -> void:
 	hp_bg.corner_radius_bottom_left = 5
 	hp_bg.corner_radius_bottom_right = 5
 	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = Color(0.25, 0.82, 0.96, 1.0)
+	hp_fill.bg_color = Color(0.36, 0.86, 0.5, 1.0)
 	hp_fill.corner_radius_top_left = 5
 	hp_fill.corner_radius_top_right = 5
 	hp_fill.corner_radius_bottom_left = 5
@@ -1230,7 +1230,7 @@ func _build_hud() -> void:
 	# 3-Choice Round Upgrade Overlay (touch-friendly big cards!)
 	_upgrade_overlay = ColorRect.new()
 	_upgrade_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_upgrade_overlay.color = Color(0.03, 0.07, 0.14, 0.72)
+	_upgrade_overlay.color = Color(0.02, 0.10, 0.07, 0.74)
 	_upgrade_overlay.visible = false
 	_hud.add_child(_upgrade_overlay)
 
@@ -1384,7 +1384,7 @@ func _build_lobby_ui() -> void:
 	modal.offset_top = -245
 	modal.offset_bottom = 245
 	var glass_frame := StyleBoxFlat.new()
-	glass_frame.bg_color = Color(0.07, 0.16, 0.32, 0.34)
+	glass_frame.bg_color = Color(0.03, 0.20, 0.13, 0.84)
 	glass_frame.corner_radius_top_left = 24
 	glass_frame.corner_radius_top_right = 24
 	glass_frame.corner_radius_bottom_left = 24
@@ -1393,8 +1393,8 @@ func _build_lobby_ui() -> void:
 	glass_frame.border_width_top = 2
 	glass_frame.border_width_right = 1
 	glass_frame.border_width_bottom = 1
-	glass_frame.border_color = Color(0.85, 0.96, 1.0, 0.62)
-	glass_frame.shadow_color = Color(0.02, 0.06, 0.16, 0.42)
+	glass_frame.border_color = Color(1.0, 0.82, 0.33, 0.85)
+	glass_frame.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
 	glass_frame.shadow_size = 24
 	glass_frame.content_margin_left = 30
 	glass_frame.content_margin_right = 30
@@ -1408,17 +1408,27 @@ func _build_lobby_ui() -> void:
 	root_v.add_theme_constant_override("separation", 13)
 	modal.add_child(root_v)
 
+	var stripe_top := ColorRect.new()
+	stripe_top.custom_minimum_size = Vector2(0, 8)
+	stripe_top.color = UiTheme.CANDY
+	root_v.add_child(stripe_top)
+
 	var title := Label.new()
 	title.text = "4반의눈대전"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 38)
-	title.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
-	title.add_theme_color_override("font_outline_color", Color(0.12, 0.42, 0.78, 0.75))
-	title.add_theme_constant_override("outline_size", 8)
+	title.add_theme_font_size_override("font_size", 46)
+	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.4, 1.0))
+	title.add_theme_color_override("font_outline_color", Color(0.55, 0.05, 0.08, 0.95))
+	title.add_theme_constant_override("outline_size", 10)
 	root_v.add_child(title)
 
+	var stripe_bottom := ColorRect.new()
+	stripe_bottom.custom_minimum_size = Vector2(0, 8)
+	stripe_bottom.color = UiTheme.PINE
+	root_v.add_child(stripe_bottom)
+
 	var sub := Label.new()
-	sub.text = "오로라 설원 실시간 눈싸움"
+	sub.text = "반짝이는 크리스마스 설원 실시간 눈싸움"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", Color(0.84, 0.95, 1.0, 0.92))
@@ -1426,7 +1436,7 @@ func _build_lobby_ui() -> void:
 
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0, 1)
-	divider.color = Color(0.82, 0.94, 1.0, 0.25)
+	divider.color = Color(1.0, 0.82, 0.33, 0.45)
 	root_v.add_child(divider)
 
 	# Main Lobby Menu Box
