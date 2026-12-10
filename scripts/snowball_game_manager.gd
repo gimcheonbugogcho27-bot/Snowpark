@@ -10,7 +10,6 @@ const NETWORK_SCRIPT := preload("res://scripts/network_manager.gd")
 const LOBBY_BG_TEX := preload("res://assets/ui/lobby_bg.jpg")
 
 const TOTAL_CAMPAIGN_ROUNDS: int = 5
-const HOST_CREATE_PASSWORD: String = "44class"
 
 const PVP_SPAWN_POINTS: Array[Vector3] = [
 	Vector3(0.0, 0.85, 14.5),
@@ -133,8 +132,6 @@ var _lobby_menu_box: VBoxContainer
 var _lobby_room_box: VBoxContainer
 var _nick_input: LineEdit
 var _code_input: LineEdit
-var _host_pw_box: HBoxContainer
-var _host_pw_input: LineEdit
 var _room_code_label: Label
 var _room_status_label: Label
 var _room_players_label: Label
@@ -1577,40 +1574,8 @@ func _build_lobby_ui() -> void:
 	host_btn.custom_minimum_size = Vector2(0, 50)
 	host_btn.add_theme_font_size_override("font_size", 16)
 	_style_glass_button(host_btn, Color(0.45, 0.62, 1.0), false)
-	host_btn.pressed.connect(func():
-		_host_pw_box.visible = not _host_pw_box.visible
-		if _host_pw_box.visible:
-			_host_pw_input.text = ""
-			_host_pw_input.grab_focus()
-			_lobby_status_label.text = "방 만들기 비밀번호를 입력하세요."
-		else:
-			_lobby_status_label.text = ""
-	)
+	host_btn.pressed.connect(_on_host_pvp_pressed)
 	_lobby_menu_box.add_child(host_btn)
-
-	_host_pw_box = HBoxContainer.new()
-	_host_pw_box.add_theme_constant_override("separation", 10)
-	_host_pw_box.visible = false
-	_lobby_menu_box.add_child(_host_pw_box)
-
-	_host_pw_input = LineEdit.new()
-	_host_pw_input.placeholder_text = "방장 비밀번호 입력"
-	_host_pw_input.secret = true
-	_host_pw_input.max_length = 24
-	_host_pw_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_host_pw_input.custom_minimum_size = Vector2(0, 44)
-	_host_pw_input.text_submitted.connect(func(_t: String): _on_host_pvp_pressed())
-	_style_glass_input(_host_pw_input)
-	_attach_mobile_web_prompt(_host_pw_input, "방 만들기 비밀번호를 입력하세요")
-	_host_pw_box.add_child(_host_pw_input)
-
-	var host_confirm_btn := Button.new()
-	host_confirm_btn.text = "확인"
-	host_confirm_btn.custom_minimum_size = Vector2(100, 44)
-	host_confirm_btn.add_theme_font_size_override("font_size", 15)
-	_style_glass_button(host_confirm_btn, Color(0.32, 0.85, 0.72), true)
-	host_confirm_btn.pressed.connect(_on_host_pvp_pressed)
-	_host_pw_box.add_child(host_confirm_btn)
 
 	var join_row := HBoxContainer.new()
 	join_row.add_theme_constant_override("separation", 10)
@@ -1725,10 +1690,6 @@ func _enter_lobby() -> void:
 		_lobby_room_box.visible = false
 	if _lobby_status_label:
 		_lobby_status_label.text = ""
-	if _host_pw_box:
-		_host_pw_box.visible = false
-	if _host_pw_input:
-		_host_pw_input.text = ""
 	if player:
 		player.combat_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1736,11 +1697,6 @@ func _enter_lobby() -> void:
 
 
 func _on_host_pvp_pressed() -> void:
-	if _host_pw_input == null or _host_pw_input.text.strip_edges() != HOST_CREATE_PASSWORD:
-		_lobby_status_label.text = "방 만들기 비밀번호가 올바르지 않습니다!"
-		return
-	_host_pw_box.visible = false
-	_host_pw_input.text = ""
 	var code: String = net.host_room(_nick_input.text)
 	_lobby_menu_box.visible = false
 	_lobby_room_box.visible = true
