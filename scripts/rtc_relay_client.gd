@@ -18,6 +18,7 @@ var is_mqtt_ready: bool = false
 var connecting: bool = false
 
 var _peer_id: String = ""
+var sid: String = ""  # 게임 쪽 플레이어 id (허브가 나갈 때 알리는 데 쓰임)
 var _pc: WebRTCPeerConnection
 var _channel: WebRTCDataChannel
 var _joined: bool = false
@@ -99,7 +100,7 @@ func subscribe(topic: String) -> void:
 	# "snowpark/pvp/1234/#" -> 방 토픽 "snowpark/pvp/1234", 방 코드 "1234"
 	_room_prefix = topic.replace("/#", "")
 	_room = _room_prefix.get_slice("/", 2)
-	_send_text(JSON.stringify({"op": "join", "room": _room}))
+	_send_text(JSON.stringify({"op": "join", "room": _room, "sid": sid}))
 
 
 func publish(topic: String, payload: String) -> void:

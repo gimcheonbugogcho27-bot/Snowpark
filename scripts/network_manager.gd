@@ -151,6 +151,7 @@ func _try_next_broker(msg: String) -> void:
 func _on_mqtt_connected() -> void:
 	_connect_timeout = 0.0
 	status_changed.emit("방(%s) 입장 중..." % room_code, false)
+	mqtt.sid = my_id
 	mqtt.subscribe(_topic("#"))
 
 
@@ -373,6 +374,10 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 				roster_updated.emit(players)
 				if match_active:
 					_check_round_winner()
+			elif not is_host and players.has(sid):
+				# 방장이 아닌 쪽도 나간 플레이어를 바로 목록에서 빼서 캐릭터가 사라지게 함
+				players.erase(sid)
+				roster_updated.emit(players)
 		"roster":
 			if not is_host:
 				_host_id = str(d.get("host", ""))

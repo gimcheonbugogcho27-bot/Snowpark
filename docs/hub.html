@@ -92,6 +92,15 @@
   function dropPeer(id) {
     const p = peers.get(id);
     if (p) {
+      // 나간 플레이어를 같은 방 사람들에게 알려서 캐릭터가 바로 사라지게 함
+      if (p.joined && p.room && p.sid) {
+        const leave = JSON.stringify({ t: "snowpark/pvp/" + p.room + "/leave", p: JSON.stringify({ sid: p.sid }) });
+        for (const [oid, other] of peers) {
+          if (oid !== id && other.joined && other.room === p.room && other.ch && other.ch.readyState === "open") {
+            other.ch.send(leave);
+          }
+        }
+      }
       try { p.pc.close(); } catch (e) {}
       peers.delete(id);
       refresh();
@@ -100,7 +109,7 @@
 
   function makePeer(id) {
     const pc = new RTCPeerConnection(ICE);
-    const info = { pc: pc, ch: null, room: "", joined: false, pendingIce: [], remoteSet: false };
+    const info = { pc: pc, ch: null, room: "", sid: "", joined: false, pendingIce: [], remoteSet: false };
     peers.set(id, info);
     pc.onicecandidate = (e) => {
       if (e.candidate) {
@@ -152,6 +161,7 @@
     try { msg = JSON.parse(typeof data === "string" ? data : dec.decode(data)); } catch (e) { return; }
     if (msg.op === "join") {
       info.room = String(msg.room || "");
+      info.sid = String(msg.sid || "");
       info.joined = true;
       sendPacket(info.ch, { op: "joined" });
       refresh();
