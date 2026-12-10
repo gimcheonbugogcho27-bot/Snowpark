@@ -214,10 +214,10 @@ func _handle_pointer_drag(idx: int, pos: Vector2) -> void:
 		queue_redraw()
 	elif idx == _look_finger or (idx == _throw_finger and _look_finger == -1):
 		# Guard against single-frame coordinate spikes on mobile browsers
-		if rel.length_squared() > 55.0 * 55.0:
+		if rel.length_squared() > 120.0 * 120.0:
 			return
 		# Aim while dragging right half OR while holding Throw button!
-		look_dragged.emit(rel.limit_length(40.0))
+		look_dragged.emit(rel.limit_length(90.0))
 
 
 func _draw() -> void:
