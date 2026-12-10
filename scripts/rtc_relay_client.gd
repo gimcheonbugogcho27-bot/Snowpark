@@ -1,0 +1,225 @@
+class_name RtcRelayClient
+extends RefCounted
+## Supabase Realtime 대신 WebRTC 데이터 채널로 교실 중계 PC(hub)와 연결하는 클라이언트.
+## supabase_realtime_client.gd 와 같은 공개 API/신호를 가져서 network_manager.gd 를 그대로 쓴다.
+## 연결 신호(SDP/ICE)만 Supabase 테이블 snow_park_signal 을 거치고, 게임 메시지는 중계 PC를 통해 주고받는다.
+
+signal mqtt_connected
+signal mqtt_subscribed
+signal mqtt_disconnected
+signal mqtt_message(topic: String, payload: String)
+
+const HUB_ID: String = "hub"
+const SIGNAL_POLL_SEC: float = 0.6
+const SIGNAL_TABLE: String = "/rest/v1/snow_park_signal"
+const ICE_CONFIG: Dictionary = {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
+
+var is_mqtt_ready: bool = false
+var connecting: bool = false
+
+var _peer_id: String = ""
+var _pc: WebRTCPeerConnection
+var _channel: WebRTCDataChannel
+var _joined: bool = false
+var _room_prefix: String = ""
+var _room: String = ""
+var _signal_timer: float = 0.0
+var _remote_set: bool = false
+var _pending_ice: Array = []
+
+# Supabase REST 요청 큐 (HTTPRequest 는 한 번에 하나만 처리)
+var _http: HTTPRequest
+var _http_busy: bool = false
+var _queue: Array = []
+var _current_cb: Callable = Callable()
+
+
+func connect_broker(_url: String) -> Error:
+	close()
+	_peer_id = "c%d%d" % [Time.get_ticks_usec(), randi() % 100000]
+	_pc = WebRTCPeerConnection.new()
+	var err: Error = _pc.initialize(ICE_CONFIG)
+	if err != OK:
+		_pc = null
+		return err
+	_pc.session_description_created.connect(_on_local_sdp)
+	_pc.ice_candidate_created.connect(_on_local_ice)
+	_channel = _pc.create_data_channel("relay", {"ordered": true})
+	_pc.create_offer()
+	connecting = true
+	_remote_set = false
+	return OK
+
+
+func close() -> void:
+	if _channel:
+		_channel.close()
+	if _pc:
+		_pc.close()
+	_channel = null
+	_pc = null
+	is_mqtt_ready = false
+	connecting = false
+	_joined = false
+	_remote_set = false
+	_pending_ice.clear()
+
+
+func poll(delta: float) -> void:
+	if _pc == null:
+		return
+	_pc.poll()
+
+	_signal_timer += delta
+	if _signal_timer >= SIGNAL_POLL_SEC:
+		_signal_timer = 0.0
+		_poll_signals()
+
+	if not is_mqtt_ready:
+		if _channel and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
+			is_mqtt_ready = true
+			connecting = false
+			mqtt_connected.emit()
+		return
+
+	if _channel == null:
+		return
+	while _channel.get_available_packet_count() > 0:
+		var text: String = _channel.get_packet().get_string_from_utf8()
+		_handle_packet(text)
+	if _channel.get_ready_state() == WebRTCDataChannel.STATE_CLOSED:
+		is_mqtt_ready = false
+		_joined = false
+		mqtt_disconnected.emit()
+
+
+func subscribe(topic: String) -> void:
+	if not is_mqtt_ready:
+		return
+	# "snowpark/pvp/1234/#" -> 방 토픽 "snowpark/pvp/1234", 방 코드 "1234"
+	_room_prefix = topic.replace("/#", "")
+	_room = _room_prefix.get_slice("/", 2)
+	_send_text(JSON.stringify({"op": "join", "room": _room}))
+
+
+func publish(topic: String, payload: String) -> void:
+	if not is_mqtt_ready or not _joined:
+		return
+	_send_text(JSON.stringify({"t": topic, "p": payload}))
+
+
+func _handle_packet(text: String) -> void:
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return
+	var msg: Dictionary = parsed
+	if str(msg.get("op", "")) == "joined":
+		_joined = true
+		mqtt_subscribed.emit()
+		return
+	if msg.has("t"):
+		mqtt_message.emit(str(msg["t"]), str(msg.get("p", "")))
+
+
+func _send_text(text: String) -> void:
+	if _channel and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
+		_channel.put_packet(text.to_utf8_buffer())
+
+
+# --- 신호 교환 (Supabase REST) ---
+
+func _on_local_sdp(type: String, sdp: String) -> void:
+	if _pc == null:
+		return
+	_pc.set_local_description(type, sdp)
+	_send_signal(HUB_ID, type, sdp)
+
+
+func _on_local_ice(media: String, index: int, cand_name: String) -> void:
+	_send_signal(HUB_ID, "ice", JSON.stringify({"media": media, "index": index, "name": cand_name}))
+
+
+func _send_signal(to_id: String, kind: String, data: String) -> void:
+	var rows: Array = [{"from_id": _peer_id, "to_id": to_id, "kind": kind, "data": data}]
+	_http_send(HTTPClient.METHOD_POST, SIGNAL_TABLE, JSON.stringify(rows), Callable())
+
+
+func _poll_signals() -> void:
+	if _peer_id.is_empty() or _pc == null:
+		return
+	_http_send(HTTPClient.METHOD_GET, "%s?to_id=eq.%s&order=id.asc" % [SIGNAL_TABLE, _peer_id], "", _on_signals_fetched)
+
+
+func _on_signals_fetched(ok: bool, text: String) -> void:
+	if not ok or _pc == null:
+		return
+	var rows: Variant = JSON.parse_string(text)
+	if not (rows is Array) or rows.is_empty():
+		return
+	var ids: Array = []
+	for r in rows:
+		ids.append(int(r["id"]))
+		var kind: String = str(r["kind"])
+		var data: String = str(r["data"])
+		if kind == "answer" and not _remote_set:
+			_pc.set_remote_description("answer", data)
+			_remote_set = true
+			for c in _pending_ice:
+				_pc.add_ice_candidate(c["media"], c["index"], c["name"])
+			_pending_ice.clear()
+		elif kind == "ice":
+			var cand: Variant = JSON.parse_string(data)
+			if cand is Dictionary:
+				if _remote_set:
+					_pc.add_ice_candidate(str(cand["media"]), int(cand["index"]), str(cand["name"]))
+				else:
+					_pending_ice.append(cand)
+	_delete_signals(ids)
+
+
+func _delete_signals(ids: Array) -> void:
+	if ids.is_empty():
+		return
+	var list: PackedStringArray = PackedStringArray()
+	for i in ids:
+		list.append(str(i))
+	_http_send(HTTPClient.METHOD_DELETE, "%s?id=in.(%s)" % [SIGNAL_TABLE, ",".join(list)], "", Callable())
+
+
+# --- HTTP 큐 ---
+
+func _http_send(method: int, path: String, body: String, cb: Callable) -> void:
+	_queue.append({"method": method, "path": path, "body": body, "cb": cb})
+	_pump()
+
+
+func _pump() -> void:
+	if _http_busy or _queue.is_empty():
+		return
+	if _http == null or not is_instance_valid(_http):
+		_http = HTTPRequest.new()
+		_http.request_completed.connect(_on_http_done)
+		Engine.get_main_loop().root.add_child(_http)
+	var job: Dictionary = _queue.pop_front()
+	_current_cb = job["cb"]
+	var headers: PackedStringArray = SupabaseConfig.rest_headers()
+	headers.append("Prefer: return=minimal")
+	_http_busy = true
+	var err: Error = _http.request(SupabaseConfig.URL + str(job["path"]), headers, int(job["method"]), str(job["body"]))
+	if err != OK:
+		_http_busy = false
+		var cb: Callable = _current_cb
+		_current_cb = Callable()
+		if cb.is_valid():
+			cb.call(false, "")
+		_pump()
+
+
+func _on_http_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_http_busy = false
+	var cb: Callable = _current_cb
+	_current_cb = Callable()
+	if cb.is_valid():
+		var ok: bool = result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300
+		cb.call(ok, body.get_string_from_utf8())
+	_pump()

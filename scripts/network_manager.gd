@@ -19,7 +19,7 @@ const ROUND_DURATION_SEC: float = 60.0
 const KILLS_TO_WIN_ROUND: int = 7
 const WINS_TO_CHAMPION: int = 3
 
-const MQTT_SCRIPT := preload("res://scripts/supabase_realtime_client.gd")
+const MQTT_SCRIPT := preload("res://scripts/rtc_relay_client.gd")
 
 var _brokers: Array[String] = []
 
@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 
 	if mqtt.connecting and not mqtt.is_mqtt_ready:
 		_connect_timeout += delta
-		if _connect_timeout > 6.5:
+		if _connect_timeout > 15.0:
 			_try_next_broker("서버 응답 지연, 예비 채널 연결 중...")
 	elif is_connected_to_room:
 		_heartbeat_timer += delta
@@ -145,7 +145,7 @@ func _try_next_broker(msg: String) -> void:
 		mqtt.connect_broker(_brokers[_broker_idx])
 	else:
 		mqtt.close()
-		status_changed.emit("네트워크 연결 실패. 인터넷 상태를 확인해 주세요.", true)
+		status_changed.emit("교실 중계 PC를 찾을 수 없습니다. 선생님 PC에서 중계 프로그램이 켜져 있는지 확인해 주세요.", true)
 
 
 func _on_mqtt_connected() -> void:

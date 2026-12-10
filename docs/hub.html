@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리반 중계 PC</title>
+<style>
+  body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: #0b2a1c; color: #eaf6ff; }
+  main { max-width: 640px; margin: 40px auto; padding: 28px 30px; background: #0f3d28; border: 3px solid #ffd152; border-radius: 22px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+  h1 { margin: 0 0 6px; font-size: 28px; color: #ffd152; }
+  .stripe { height: 8px; border-radius: 4px; margin: 12px 0; background: linear-gradient(90deg, #d92b35 50%, #0f7a4a 50%); }
+  .big { font-size: 20px; line-height: 1.7; }
+  .box { margin-top: 16px; padding: 14px 16px; background: rgba(255,255,255,.07); border-radius: 14px; }
+  .muted { color: #bcd7c8; font-size: 15px; line-height: 1.6; }
+  #status { font-weight: bold; color: #9fffc0; }
+  #status.bad { color: #ffb0b0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>우리반 중계 PC</h1>
+  <div class="stripe"></div>
+  <p class="big">상태: <span id="status">시작하는 중...</span></p>
+  <div class="box big">
+    연결된 기기: <b id="count">0</b>대<br>
+    진행 중인 방 코드: <b id="rooms">없음</b>
+  </div>
+  <div class="box muted">
+    이 페이지를 <b>닫지 말고 켜 두세요.</b> 컴퓨터가 잠자기 상태가 되거나 탭을 닫으면 멀티플레이 중계가 멈춥니다.<br>
+    학생들은 평소처럼 <b>snow-park.onrender.com</b> 주소로 접속하면 됩니다.
+  </div>
+  <div class="stripe"></div>
+  <p class="muted" id="log"></p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const SUPABASE_URL = "https://poebpikxbnzvbzrccvzt.supabase.co";
+  const KEY = "sb_publishable_bpbcOBeUWq_aW8pKCRit4Q_KMhUb9mL";
+  const TABLE = "/rest/v1/snow_park_signal";
+  const HUB_ID = "hub";
+  const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+  const SIGNAL_MS = 600;
+  const CLEAN_MS = 60000;
+  const STALE_SEC = 120;
+
+  const peers = new Map(); // peerId -> { pc, ch, room, joined, pendingIce, remoteSet }
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  let chain = Promise.resolve();
+  let busy = false;
+
+  const $ = (id) => document.getElementById(id);
+  function setStatus(text, bad) {
+    $("status").textContent = text;
+    $("status").className = bad ? "bad" : "";
+  }
+  function log(text) {
+    const t = new Date().toLocaleTimeString("ko-KR");
+    $("log").textContent = "[" + t + "] " + text;
+  }
+
+  function headers(extra) {
+    return Object.assign({ apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, extra || {});
+  }
+
+  // 신호 전송은 순서대로 하나씩 보낸다 (answer 가 ice 보다 먼저 가도록)
+  function sendSignal(toId, kind, data) {
+    const rows = [{ from_id: HUB_ID, to_id: toId, kind: kind, data: data }];
+    chain = chain.then(() => fetch(SUPABASE_URL + TABLE, {
+      method: "POST", headers: headers({ Prefer: "return=minimal" }), body: JSON.stringify(rows)
+    })).catch(() => {});
+    return chain;
+  }
+
+  function sendPacket(ch, obj) {
+    if (ch && ch.readyState === "open") ch.send(enc.encode(JSON.stringify(obj)));
+  }
+
+  function refresh() {
+    let joined = 0;
+    const rooms = new Set();
+    for (const p of peers.values()) {
+      if (p.joined) { joined++; if (p.room) rooms.add(p.room); }
+    }
+    $("count").textContent = String(joined);
+    $("rooms").textContent = rooms.size ? Array.from(rooms).join(", ") : "없음";
+  }
+
+  function dropPeer(id) {
+    const p = peers.get(id);
+    if (p) {
+      try { p.pc.close(); } catch (e) {}
+      peers.delete(id);
+      refresh();
+    }
+  }
+
+  function makePeer(id) {
+    const pc = new RTCPeerConnection(ICE);
+    const info = { pc: pc, ch: null, room: "", joined: false, pendingIce: [], remoteSet: false };
+    peers.set(id, info);
+    pc.onicecandidate = (e) => {
+      if (e.candidate) {
+        sendSignal(id, "ice", JSON.stringify({
+          media: e.candidate.sdpMid, index: e.candidate.sdpMLineIndex, name: e.candidate.candidate
+        }));
+      }
+    };
+    pc.ondatachannel = (e) => {
+      info.ch = e.channel;
+      info.ch.onmessage = (m) => onPacket(id, m.data);
+      info.ch.onclose = () => dropPeer(id);
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") dropPeer(id);
+    };
+    return info;
+  }
+
+  async function onOffer(id, sdp) {
+    if (peers.has(id)) dropPeer(id);
+    const info = makePeer(id);
+    await info.pc.setRemoteDescription({ type: "offer", sdp: sdp });
+    info.remoteSet = true;
+    for (const c of info.pendingIce) await info.pc.addIceCandidate(c).catch(() => {});
+    info.pendingIce = [];
+    const answer = await info.pc.createAnswer();
+    await info.pc.setLocalDescription(answer);
+    await sendSignal(id, "answer", info.pc.localDescription.sdp);
+  }
+
+  async function onRemoteIce(id, data) {
+    const info = peers.get(id);
+    if (!info) return;
+    let c;
+    try { c = JSON.parse(data); } catch (e) { return; }
+    const cand = { sdpMid: c.media, sdpMLineIndex: Number(c.index), candidate: c.name };
+    if (info.remoteSet) {
+      await info.pc.addIceCandidate(cand).catch(() => {});
+    } else {
+      info.pendingIce.push(cand);
+    }
+  }
+
+  function onPacket(id, data) {
+    const info = peers.get(id);
+    if (!info) return;
+    let msg;
+    try { msg = JSON.parse(typeof data === "string" ? data : dec.decode(data)); } catch (e) { return; }
+    if (msg.op === "join") {
+      info.room = String(msg.room || "");
+      info.joined = true;
+      sendPacket(info.ch, { op: "joined" });
+      refresh();
+      return;
+    }
+    if (msg.t !== undefined && info.room) {
+      // 보낸 사람을 뺀 같은 방 참가자들에게 원본 그대로 전달
+      for (const [oid, other] of peers) {
+        if (oid !== id && other.joined && other.room === info.room && other.ch && other.ch.readyState === "open") {
+          other.ch.send(data);
+        }
+      }
+    }
+  }
+
+  async function pollSignals() {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await fetch(SUPABASE_URL + TABLE + "?to_id=eq." + HUB_ID + "&order=id.asc", { headers: headers() });
+      if (!r.ok) { setStatus("신호 서버 확인 실패 (인터넷 연결을 확인하세요)", true); return; }
+      setStatus("중계 중", false);
+      const rows = await r.json();
+      if (!rows.length) return;
+      const ids = [];
+      for (const row of rows) {
+        ids.push(row.id);
+        if (row.kind === "offer") await onOffer(row.from_id, row.data);
+        else if (row.kind === "ice") await onRemoteIce(row.from_id, row.data);
+      }
+      await fetch(SUPABASE_URL + TABLE + "?id=in.(" + ids.join(",") + ")", {
+        method: "DELETE", headers: headers({ Prefer: "return=minimal" })
+      });
+    } catch (e) {
+      setStatus("연결 오류: " + e.message, true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function cleanOld() {
+    const cutoff = new Date(Date.now() - STALE_SEC * 1000).toISOString();
+    fetch(SUPABASE_URL + TABLE + "?created_at=lt." + encodeURIComponent(cutoff), {
+      method: "DELETE", headers: headers({ Prefer: "return=minimal" })
+    }).catch(() => {});
+  }
+
+  async function keepAwake() {
+    try {
+      if ("wakeLock" in navigator) {
+        await navigator.wakeLock.request("screen");
+        log("화면 꺼짐 방지 켜짐");
+      }
+    } catch (e) {
+      log("화면 꺼짐 방지는 쓸 수 없습니다. 전원 설정에서 잠자기를 꺼 주세요.");
+    }
+  }
+
+  setStatus("시작하는 중...", false);
+  pollSignals();
+  setInterval(pollSignals, SIGNAL_MS);
+  setInterval(cleanOld, CLEAN_MS);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+  keepAwake();
+  log("중계를 시작했습니다.");
+})();
+</script>
+</body>
+</html>

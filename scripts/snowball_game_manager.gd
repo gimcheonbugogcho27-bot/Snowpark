@@ -40,6 +40,29 @@ const RIM_SPAWN_POINTS: Array[Vector3] = [
 	Vector3(6.0, 3.0, -20.5),
 ]
 
+const QUIZ_PENALTY_HP: float = 90.0
+const QUIZ_POOL: Array = [
+	{"q": "I ____ breakfast every morning.", "answer": "eat", "wrong": ["eats", "ate", "eating", "eaten"]},
+	{"q": "She ____ a new red scarf.", "answer": "has", "wrong": ["have", "having", "is", "to have"]},
+	{"q": "They are ____ snowballs in the yard.", "answer": "making", "wrong": ["make", "makes", "made", "to make"]},
+	{"q": "Put on your ____. It is very cold outside.", "answer": "coat", "wrong": ["cat", "cup", "cake", "cook"]},
+	{"q": "My mother ____ cookies every Christmas.", "answer": "bakes", "wrong": ["bake", "baking", "bakery", "baker"]},
+	{"q": "Santa's reindeer can ____ in the sky.", "answer": "fly", "wrong": ["flies", "flew", "flying", "flown"]},
+	{"q": "The children are ____ a big snowman.", "answer": "building", "wrong": ["build", "builds", "built", "to build"]},
+	{"q": "Mom gave me a ____ red sweater.", "answer": "beautiful", "wrong": ["beautifully", "beauty", "beautify", "beautys"]},
+	{"q": "There ____ many presents under the tree.", "answer": "are", "wrong": ["is", "am", "be", "being"]},
+	{"q": "I ____ my friends at the party yesterday.", "answer": "met", "wrong": ["meet", "meets", "meeting", "meetings"]},
+	{"q": "Right now, he is ____ his teeth.", "answer": "brushing", "wrong": ["brush", "brushes", "brushed", "to brush"]},
+	{"q": "The sun ____ in the east every morning.", "answer": "rises", "wrong": ["rise", "rising", "risen", "riser"]},
+	{"q": "____ you like hot chocolate?", "answer": "Do", "wrong": ["Does", "Am", "Is", "Are"]},
+	{"q": "My little brother is ____ than me.", "answer": "shorter", "wrong": ["short", "shortest", "more short", "shorten"]},
+	{"q": "We ____ at school from Monday to Friday.", "answer": "study", "wrong": ["studies", "studying", "student", "studio"]},
+	{"q": "The teacher ____ us a story every day.", "answer": "tells", "wrong": ["tell", "telling", "teller", "told"]},
+	{"q": "Let's ____ the presents together.", "answer": "open", "wrong": ["opens", "opening", "opened", "to open"]},
+	{"q": "I can ____ the piano.", "answer": "play", "wrong": ["plays", "playing", "played", "to play"]},
+	{"q": "Please ____ the door quietly.", "answer": "close", "wrong": ["closes", "closed", "closing", "closet"]},
+	{"q": "The cat is ____ under the bed.", "answer": "sleeping", "wrong": ["sleep", "sleeps", "slept", "to sleep"]},
+]
 const UPGRADE_POOL: Array[Dictionary] = [
 	{"id": "frost", "title": "빙결 눈덩이", "desc": "모든 눈덩이가 적을 얼려\n이동과 투척을 둔화시킵니다", "color": Color(0.25, 0.78, 1.0)},
 	{"id": "multishot", "title": "멀티 스노우볼", "desc": "한 번에 던지는 눈덩이 +1발\n(최대 3발 부채꼴 투척)", "color": Color(0.98, 0.76, 0.24)},
@@ -91,6 +114,15 @@ var touch_ui_enabled: bool = false
 var _active_enemies: Array[Node3D] = []
 var _round_transitioning: bool = false
 var _choosing_upgrade: bool = false
+var _quiz_active: bool = false
+var _quiz_penalty: bool = false
+var _quiz_remaining: Array = []
+var _quiz_current: Dictionary = {}
+var _quiz_layer: CanvasLayer
+var _quiz_question_label: Label
+var _quiz_buttons: Array[Button] = []
+var _quiz_feedback: Label
+var _quiz_next_btn: Button
 var _game_ended: bool = false
 
 # HUD elements
@@ -338,6 +370,11 @@ func _start_new_game() -> void:
 	_game_ended = false
 	_choosing_upgrade = false
 	_round_transitioning = false
+	_quiz_active = false
+	_quiz_penalty = false
+	_quiz_remaining.clear()
+	if _quiz_layer:
+		_quiz_layer.visible = false
 
 	if _overlay_panel:
 		_overlay_panel.visible = false
@@ -605,10 +642,134 @@ func _on_round_cleared() -> void:
 		_show_result_overlay(true)
 		return
 
-	_show_banner("ROUND %d 클리어!" % current_round, "보너스 +%d점  |  강화 카드를 선택하세요!" % bonus, 1.6)
+	_show_banner("ROUND %d 클리어!" % current_round, "보너스 +%d점  |  영어 퀴즈를 맞혀 주세요!" % bonus, 1.6)
 	await get_tree().create_timer(1.4).timeout
 	if not _game_ended and is_inside_tree():
-		_open_upgrade_picker()
+		_open_quiz()
+
+
+func _ensure_quiz_ui() -> void:
+	if _quiz_layer and is_instance_valid(_quiz_layer):
+		return
+	_quiz_layer = CanvasLayer.new()
+	_quiz_layer.layer = 70
+	_quiz_layer.visible = false
+	add_child(_quiz_layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.06, 0.04, 0.82)
+	_quiz_layer.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -330
+	panel.offset_right = 330
+	panel.offset_top = -270
+	panel.offset_bottom = 270
+	panel.add_theme_stylebox_override("panel", UiTheme.panel(Color(0.03, 0.2, 0.13, 0.97), 24, 28, 22))
+	_quiz_layer.add_child(panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+
+	v.add_child(UiTheme.stripe(UiTheme.CANDY, 8))
+	var header := Label.new()
+	header.text = "영어 퀴즈 · 빈칸에 알맞은 단어를 고르세요"
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.add_theme_font_size_override("font_size", 20)
+	header.add_theme_color_override("font_color", UiTheme.GOLD)
+	v.add_child(header)
+
+	_quiz_question_label = Label.new()
+	_quiz_question_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quiz_question_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quiz_question_label.add_theme_font_size_override("font_size", 26)
+	_quiz_question_label.add_theme_color_override("font_color", UiTheme.SNOW)
+	v.add_child(_quiz_question_label)
+
+	_quiz_buttons.clear()
+	for i in range(5):
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 46)
+		b.add_theme_font_size_override("font_size", 19)
+		_style_glass_button(b, UiTheme.PINE, false)
+		b.pressed.connect(_on_quiz_answer.bind(i))
+		v.add_child(b)
+		_quiz_buttons.append(b)
+
+	_quiz_feedback = Label.new()
+	_quiz_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quiz_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quiz_feedback.add_theme_font_size_override("font_size", 17)
+	_quiz_feedback.add_theme_color_override("font_color", UiTheme.SNOW)
+	v.add_child(_quiz_feedback)
+
+	_quiz_next_btn = Button.new()
+	_quiz_next_btn.text = "다음 (강화 카드 고르기)"
+	_quiz_next_btn.custom_minimum_size = Vector2(0, 50)
+	_quiz_next_btn.visible = false
+	_style_glass_button(_quiz_next_btn, UiTheme.CANDY, true)
+	_quiz_next_btn.pressed.connect(_on_quiz_next)
+	v.add_child(_quiz_next_btn)
+
+
+func _open_quiz() -> void:
+	_ensure_quiz_ui()
+	_quiz_active = true
+	_quiz_penalty = false
+	if player:
+		player.combat_enabled = false
+	if _touch_controls:
+		_touch_controls.reset_inputs()
+		_touch_controls.visible = false
+	if _crosshair_root:
+		_crosshair_root.visible = false
+	if _mouse_prompt:
+		_mouse_prompt.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	if _quiz_remaining.is_empty():
+		_quiz_remaining = range(QUIZ_POOL.size())
+		_quiz_remaining.shuffle()
+	var item: Dictionary = QUIZ_POOL[_quiz_remaining.pop_back()]
+	_quiz_current = item
+
+	var opts: Array = [item["answer"]]
+	opts.append_array(item["wrong"])
+	opts.shuffle()
+	var letters: Array = ["A", "B", "C", "D", "E"]
+	_quiz_question_label.text = str(item["q"])
+	for i in range(5):
+		_quiz_buttons[i].text = "%s.  %s" % [letters[i], str(opts[i])]
+		_quiz_buttons[i].disabled = false
+		_quiz_buttons[i].set_meta("value", str(opts[i]))
+	_quiz_feedback.text = ""
+	_quiz_next_btn.visible = false
+	_quiz_layer.visible = true
+
+
+func _on_quiz_answer(index: int) -> void:
+	if not _quiz_active:
+		return
+	_quiz_active = false
+	var picked: String = str(_quiz_buttons[index].get_meta("value"))
+	var answer: String = str(_quiz_current["answer"])
+	for b in _quiz_buttons:
+		b.disabled = true
+	if picked == answer:
+		_quiz_penalty = false
+		_quiz_feedback.text = "정답! 강화 카드를 골라 주세요."
+	else:
+		_quiz_penalty = true
+		_quiz_feedback.text = "아쉬워요! 정답은 '%s' 입니다.\n다음 라운드 체력이 %d으로 줄어듭니다." % [answer, int(QUIZ_PENALTY_HP)]
+	_quiz_next_btn.visible = true
+
+
+func _on_quiz_next() -> void:
+	_quiz_layer.visible = false
+	_open_upgrade_picker()
 
 
 func _open_upgrade_picker() -> void:
@@ -757,6 +918,10 @@ func _on_upgrade_selected(upgrade_id: String) -> void:
 	if player:
 		player.apply_upgrade(upgrade_id)
 		player.combat_enabled = true
+		if _quiz_penalty:
+			player.hp = minf(player.hp, QUIZ_PENALTY_HP)
+	_quiz_penalty = false
+	_update_top_hud()
 	_apply_touch_mode(touch_ui_enabled)
 	_begin_next_round()
 
