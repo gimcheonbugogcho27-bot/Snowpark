@@ -140,7 +140,6 @@ func _on_local_ice(media: String, index: int, cand_name: String) -> void:
 
 
 func _send_signal(to_id: String, kind: String, data: String) -> void:
-	print("[rtc-debug] send signal ", kind, " to ", to_id)
 	var rows: Array = [{"from_id": _peer_id, "to_id": to_id, "kind": kind, "data": data}]
 	_http_send(HTTPClient.METHOD_POST, SIGNAL_TABLE, JSON.stringify(rows), Callable())
 
@@ -152,7 +151,6 @@ func _poll_signals() -> void:
 
 
 func _on_signals_fetched(ok: bool, text: String) -> void:
-	print("[rtc-debug] fetch ok=", ok, " len=", text.length(), " head=", text.substr(0, 120))
 	if not ok or _pc == null:
 		return
 	var rows: Variant = JSON.parse_string(text)
@@ -195,8 +193,17 @@ func _http_send(method: int, path: String, body: String, cb: Callable) -> void:
 	_pump()
 
 
+var _web_done_cb: JavaScriptObject
+
+
 func _pump() -> void:
 	if _http_busy or _queue.is_empty():
+		return
+	if OS.has_feature("web"):
+		var wjob: Dictionary = _queue.pop_front()
+		_current_cb = wjob["cb"]
+		_http_busy = true
+		_web_fetch(int(wjob["method"]), str(wjob["path"]), str(wjob["body"]))
 		return
 	if _http == null or not is_instance_valid(_http):
 		_http = HTTPRequest.new()
@@ -218,12 +225,49 @@ func _pump() -> void:
 		_pump()
 
 
+func _web_fetch(method: int, path: String, body: String) -> void:
+	var win: JavaScriptObject = JavaScriptBridge.get_interface("window")
+	var headers: Dictionary = {}
+	for h in SupabaseConfig.rest_headers():
+		var i: int = h.find(":")
+		headers[h.substr(0, i).strip_edges()] = h.substr(i + 1).strip_edges()
+	headers["Prefer"] = "return=minimal"
+	var verb: String = "POST"
+	if method == HTTPClient.METHOD_GET:
+		verb = "GET"
+	elif method == HTTPClient.METHOD_DELETE:
+		verb = "DELETE"
+	_web_done_cb = JavaScriptBridge.create_callback(_on_web_done)
+	win.__rtcDone = _web_done_cb
+	win.__rtcUrl = SupabaseConfig.URL + path
+	win.__rtcMethod = verb
+	win.__rtcHeaders = JSON.stringify(headers)
+	win.__rtcBody = body
+	JavaScriptBridge.eval("""fetch(window.__rtcUrl, {
+		method: window.__rtcMethod,
+		headers: JSON.parse(window.__rtcHeaders),
+		body: (window.__rtcMethod === 'POST') ? window.__rtcBody : undefined
+	}).then(function (r) {
+		return r.text().then(function (t) { window.__rtcDone(r.ok, t); });
+	}).catch(function () { window.__rtcDone(false, ''); });""", true)
+
+
+func _on_web_done(args: Array) -> void:
+	var ok: bool = bool(args[0])
+	var text: String = str(args[1])
+	_http_busy = false
+	var cb: Callable = _current_cb
+	_current_cb = Callable()
+	if cb.is_valid():
+		cb.call(ok, text)
+	_pump()
+
+
 func _on_http_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_http_busy = false
 	var cb: Callable = _current_cb
 	_current_cb = Callable()
 	if cb.is_valid():
 		var ok: bool = result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300
-		print("[rtc-debug] http done result=", result, " code=", code)
 		cb.call(ok, body.get_string_from_utf8())
 	_pump()
