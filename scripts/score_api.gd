@@ -11,7 +11,9 @@ var _http_fetch: HTTPRequest
 
 func _ready() -> void:
 	_http_submit = HTTPRequest.new()
+	_http_submit.accept_gzip = false
 	_http_fetch = HTTPRequest.new()
+	_http_fetch.accept_gzip = false
 	add_child(_http_submit)
 	add_child(_http_fetch)
 	_http_submit.request_completed.connect(_on_submit_done)

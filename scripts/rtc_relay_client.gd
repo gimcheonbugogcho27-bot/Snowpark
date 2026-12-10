@@ -198,6 +198,7 @@ func _pump() -> void:
 		return
 	if _http == null or not is_instance_valid(_http):
 		_http = HTTPRequest.new()
+		_http.accept_gzip = false
 		_http.request_completed.connect(_on_http_done)
 		Engine.get_main_loop().root.add_child(_http)
 	var job: Dictionary = _queue.pop_front()
