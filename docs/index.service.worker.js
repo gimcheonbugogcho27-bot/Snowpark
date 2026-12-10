@@ -6,7 +6,7 @@
 /** @type {string} */
 const CACHE_VERSION = '1796706834|15602313';
 /** @type {string} */
-const CACHE_PREFIX = '4반의산타대전-sw-cache-';
+const CACHE_PREFIX = '4반의눈대전-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 /** @type {string} */
 const OFFLINE_URL = 'index.offline.html';

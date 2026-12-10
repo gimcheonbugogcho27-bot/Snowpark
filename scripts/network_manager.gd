@@ -461,13 +461,14 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 			var vid: String = str(d.get("vid", sid))
 			var aid: String = str(d.get("aid", ""))
 			var eid: String = str(d.get("eid", ""))
-			if not eid.is_empty():
-				if _seen_elims.has(eid):
-					return
+			if not eid.is_empty() and _seen_elims.has(eid):
+				return
+			if is_host:
+				# 호스트는 _handle_elimination 안에서 eid를 기록하며 킬을 집계한다
+				_handle_elimination(vid, aid, eid)
+			elif not eid.is_empty():
 				_seen_elims[eid] = true
 			player_eliminated_received.emit(vid, aid)
-			if is_host:
-				_handle_elimination(vid, aid, eid)
 		"kill_event":
 			if not is_host:
 				var vid: String = str(d.get("vid", ""))
