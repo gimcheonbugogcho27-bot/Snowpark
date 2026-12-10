@@ -146,6 +146,9 @@ var _lobby_status_label: Label
 
 func _ready() -> void:
 	player = get_node_or_null(player_path) as CharacterBody3D
+	var decor := ChristmasDecor.new()
+	decor.name = "ChristmasDecor"
+	get_parent().call_deferred("add_child", decor)
 	sun = get_node_or_null(sun_path) as DirectionalLight3D
 	world_env = get_node_or_null(env_path) as WorldEnvironment
 
@@ -396,41 +399,41 @@ func _apply_round_atmosphere(round_num: int) -> void:
 	var sky_mat: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial if env.sky else null
 
 	if round_num <= 2:
-		# Crisp bright winter day
+		# 크리스마스 이브 저녁: 남색 하늘과 따뜻한 노을빛 지평선
 		if sky_mat:
-			sky_mat.sky_top_color = Color(0.24, 0.48, 0.82)
-			sky_mat.sky_horizon_color = Color(0.72, 0.84, 0.95)
-		env.fog_light_color = Color(0.74, 0.84, 0.95)
-		env.ambient_light_color = Color(0.68, 0.80, 0.94)
-		env.ambient_light_energy = 0.45
+			sky_mat.sky_top_color = Color(0.14, 0.24, 0.52)
+			sky_mat.sky_horizon_color = Color(0.92, 0.7, 0.66)
+		env.fog_light_color = Color(0.82, 0.74, 0.8)
+		env.ambient_light_color = Color(0.9, 0.78, 0.8)
+		env.ambient_light_energy = 0.5
 		env.fog_density = 0.0045
 		if sun:
-			sun.light_color = Color(1.0, 0.96, 0.92)
+			sun.light_color = Color(1.0, 0.9, 0.8)
 			sun.light_energy = 0.72
 	elif round_num <= 4:
-		# Warm golden winter sunset
+		# 오로라 밤: 초록빛 오로라가 비치는 청록 하늘
 		if sky_mat:
-			sky_mat.sky_top_color = Color(0.26, 0.34, 0.64)
-			sky_mat.sky_horizon_color = Color(0.95, 0.68, 0.56)
-		env.fog_light_color = Color(0.88, 0.70, 0.66)
-		env.ambient_light_color = Color(0.86, 0.72, 0.72)
-		env.ambient_light_energy = 0.48
+			sky_mat.sky_top_color = Color(0.05, 0.2, 0.3)
+			sky_mat.sky_horizon_color = Color(0.3, 0.62, 0.55)
+		env.fog_light_color = Color(0.42, 0.66, 0.6)
+		env.ambient_light_color = Color(0.6, 0.85, 0.78)
+		env.ambient_light_energy = 0.5
 		env.fog_density = 0.0055
 		if sun:
-			sun.light_color = Color(1.0, 0.78, 0.58)
-			sun.light_energy = 0.78
+			sun.light_color = Color(0.85, 1.0, 0.92)
+			sun.light_energy = 0.7
 	else:
-		# Twilight blue winter blizzard night (Boss Round!)
+		# 붉은 자정 폭설 (보스 라운드): 산타 붉은 빛이 도는 밤하늘
 		if sky_mat:
-			sky_mat.sky_top_color = Color(0.06, 0.11, 0.26)
-			sky_mat.sky_horizon_color = Color(0.24, 0.36, 0.56)
-		env.fog_light_color = Color(0.25, 0.36, 0.55)
-		env.ambient_light_color = Color(0.42, 0.58, 0.85)
+			sky_mat.sky_top_color = Color(0.2, 0.04, 0.1)
+			sky_mat.sky_horizon_color = Color(0.5, 0.14, 0.18)
+		env.fog_light_color = Color(0.42, 0.14, 0.2)
+		env.ambient_light_color = Color(0.72, 0.4, 0.42)
 		env.ambient_light_energy = 0.55
 		env.fog_density = 0.0075
 		if sun:
-			sun.light_color = Color(0.72, 0.84, 1.0)
-			sun.light_energy = 0.55
+			sun.light_color = Color(1.0, 0.7, 0.62)
+			sun.light_energy = 0.6
 
 
 func _spawn_round_enemies(round_num: int, is_boss_round: bool) -> void:
