@@ -1,4 +1,4 @@
-# 하모쌤의 스노우 파크 — GitHub · Render · Supabase 배포 가이드
+# 4반의산타대전 — GitHub · Render · Supabase 배포 가이드
 
 ## 구조
 

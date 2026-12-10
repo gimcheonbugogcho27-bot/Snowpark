@@ -1481,7 +1481,7 @@ func _build_lobby_ui() -> void:
 	modal.add_child(root_v)
 
 	var title := Label.new()
-	title.text = "하모쌤의 스노우 파크"
+	title.text = "4반의산타대전"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 38)
 	title.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))

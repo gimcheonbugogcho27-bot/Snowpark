@@ -1,4 +1,4 @@
--- 하모쌤의 스노우 파크 점수판 (Supabase / Postgres)
+-- 4반의산타대전 점수판 (Supabase / Postgres)
 -- 적용 프로젝트: poebpikxbnzvbzrccvzt (uri-ban-photo-gallery 프로젝트 안에 같이 둠, 테이블 이름에 snow_park_ 접두사)
 -- Supabase 대시보드 > SQL Editor 에 붙여넣고 Run 하거나, Supabase CLI로 적용합니다.
 
