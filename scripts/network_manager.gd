@@ -27,6 +27,7 @@ var _brokers: Array[String] = []
 
 var mqtt = MQTT_SCRIPT.new()
 var my_id: String = ""
+var is_spectator: bool = false  # 관전 빌드: 플레이어로 등록하지 않고 방 중계만 받음
 var my_name: String = "플레이어"
 var room_code: String = ""
 var is_host: bool = false
@@ -171,6 +172,8 @@ func _on_mqtt_subscribed() -> void:
 		status_changed.emit("방 코드 [%s] 대기 중 (친구에게 코드를 알려주세요!)" % room_code, false)
 		_broadcast_roster()
 		roster_updated.emit(players)
+	elif is_spectator:
+		status_changed.emit("관전 중 · 방장이 대전을 시작하면 화면이 나옵니다", false)
 	else:
 		status_changed.emit("방장 응답 대기 중...", false)
 		_publish_json("join", {"id": my_id, "name": my_name})
@@ -399,7 +402,12 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 				if incoming is Dictionary:
 					players = (incoming as Dictionary).duplicate(true)
 					roster_updated.emit(players)
-				if players.has(my_id):
+				if is_spectator:
+					if active_flag and not match_active:
+						match_active = true
+						_round_ending = false
+						match_started.emit(maxi(current_pvp_round, 1), {})
+				elif players.has(my_id):
 					if active_flag and not match_active:
 						match_active = true
 						_round_ending = false

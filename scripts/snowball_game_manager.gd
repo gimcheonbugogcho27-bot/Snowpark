@@ -166,6 +166,10 @@ var _top_card: PanelContainer
 var _bottom_box: VBoxContainer
 var _kill_log_box: VBoxContainer
 var _hud_visible: bool = true
+var is_spectator: bool = OS.has_feature("spectator")  # 관전 빌드 여부 (내보내기 설정의 custom_features)
+var _spectate_idx: int = 0
+var _spectate_hud: Control
+var _spectate_label: Label
 
 # Lobby UI
 var _lobby_overlay: ColorRect
@@ -229,6 +233,8 @@ func _ready() -> void:
 	touch_ui_enabled = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or DisplayServer.is_touchscreen_available()
 	_build_hud()
 	_build_lobby_ui()
+	if is_spectator:
+		_apply_spectator_lobby()
 
 	if player:
 		player.hp_changed.connect(_on_player_hp_changed)
@@ -265,6 +271,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_spectator and is_pvp_mode and not _in_lobby:
+		_update_spectator_camera()
 	# Sync touch joystick into player
 	if player and _touch_controls and _touch_controls.visible:
 		player.touch_move_vec = _touch_controls.move_vector
@@ -1918,6 +1926,8 @@ func _build_lobby_ui() -> void:
 
 func _enter_lobby() -> void:
 	_in_lobby = true
+	if _spectate_hud:
+		_spectate_hud.visible = false
 	is_pvp_mode = false
 	_game_ended = false
 	_choosing_upgrade = false
@@ -1944,7 +1954,21 @@ func _enter_lobby() -> void:
 	_apply_touch_mode(touch_ui_enabled)
 
 
+func _apply_spectator_lobby() -> void:
+	# 관전 빌드: 방 코드 입력 줄만 남기고, 방 만들기·혼자 하기·닉네임·캐릭터 선택은 숨김
+	for c in _lobby_menu_box.get_children():
+		if c == _lobby_status_label or c == _code_input.get_parent():
+			continue
+		c.visible = false
+	for c in _code_input.get_parent().get_children():
+		if c is Button:
+			(c as Button).text = "관전하기"
+	_lobby_status_label.text = "관전 모드 · 방 코드를 입력하면 대전을 구경할 수 있어요"
+
+
 func _on_host_pvp_pressed() -> void:
+	if is_spectator:
+		return
 	var code: String = net.host_room(_nick_input.text)
 	_lobby_menu_box.visible = false
 	_lobby_room_box.visible = true
@@ -1963,7 +1987,8 @@ func _on_join_pvp_pressed() -> void:
 	_room_code_label.text = "방 코드: %s" % code
 	_room_players_label.text = "방에 접속 중..."
 	_host_start_btn.visible = false
-	net.join_room(code, _nick_input.text)
+	net.is_spectator = is_spectator
+	net.join_room(code, "관전자" if is_spectator else _nick_input.text)
 
 
 func _on_leave_room_pressed() -> void:
@@ -2069,6 +2094,8 @@ func _begin_pvp_round(round_num: int, spawn_map: Dictionary) -> void:
 			_pvp_penalty_pending = false
 
 	_apply_touch_mode(touch_ui_enabled)
+	if is_spectator:
+		_setup_spectator_view()
 	_update_top_hud()
 	_show_banner("PVP ROUND %d" % round_num, "60초 데스매치! 최다 킬 달성 (3초 리스폰)", 2.2)
 	SnowSfx.play_2d(self, "round_start", -5.0)
@@ -2264,6 +2291,8 @@ func _on_pvp_round_ended(winner_id: String, winner_name: String, round_num: int,
 
 	_show_banner("ROUND %d 승리: %s!" % [round_num, winner_name], "잠시 후 영어 퀴즈와 강화 카드가 나옵니다", 2.4)
 	SnowSfx.play_2d(self, "round_clear", -5.0)
+	if is_spectator:
+		return
 	await get_tree().create_timer(1.6).timeout
 	if is_pvp_mode and not _in_lobby and not _game_ended and is_inside_tree():
 		_open_quiz()
@@ -2283,3 +2312,97 @@ func _show_pvp_result_overlay(champion_name: String, i_won: bool) -> void:
 		_restart_btn.visible = (net != null and net.is_host)
 	_continue_btn.visible = false
 	_overlay_panel.visible = true
+
+
+# ==============================================================================
+# 관전 빌드 전용: 플레이어 대신 카메라가 다른 플레이어를 뒤에서 따라감
+# ==============================================================================
+func _setup_spectator_view() -> void:
+	if _spectate_hud == null and _hud:
+		_spectate_hud = HBoxContainer.new()
+		_spectate_hud.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		_spectate_hud.offset_left = -200.0
+		_spectate_hud.offset_right = 200.0
+		_spectate_hud.offset_top = -72.0
+		_spectate_hud.offset_bottom = -20.0
+		_spectate_hud.add_theme_constant_override("separation", 12)
+		var prev := Button.new()
+		prev.text = "◀"
+		prev.custom_minimum_size = Vector2(56, 44)
+		prev.pressed.connect(_spectate_step.bind(-1))
+		_spectate_hud.add_child(prev)
+		_spectate_label = Label.new()
+		_spectate_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_spectate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_spectate_label.add_theme_font_size_override("font_size", 17)
+		_spectate_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
+		_spectate_hud.add_child(_spectate_label)
+		var nxt := Button.new()
+		nxt.text = "▶"
+		nxt.custom_minimum_size = Vector2(56, 44)
+		nxt.pressed.connect(_spectate_step.bind(1))
+		_spectate_hud.add_child(nxt)
+		_hud.add_child(_spectate_hud)
+	if _spectate_hud:
+		_spectate_hud.visible = true
+	_spectate_idx = 0
+	if player:
+		player.combat_enabled = false
+		var vm = player.get("_viewmodel_root")
+		if vm is Node3D:
+			(vm as Node3D).visible = false
+	if _touch_controls:
+		_touch_controls.visible = false
+	_update_spectator_label()
+
+
+func _spectate_list() -> Array:
+	var out: Array = []
+	var keys: Array = _remote_avatars.keys()
+	keys.sort()
+	for k in keys:
+		var av = _remote_avatars[k]
+		if is_instance_valid(av) and av is Node3D:
+			out.append([str(k), av])
+	return out
+
+
+func _spectate_step(d: int) -> void:
+	var lst: Array = _spectate_list()
+	if lst.is_empty():
+		return
+	_spectate_idx = posmod(_spectate_idx + d, lst.size())
+	_update_spectator_label()
+
+
+func _update_spectator_label() -> void:
+	if _spectate_label == null:
+		return
+	var lst: Array = _spectate_list()
+	if lst.is_empty():
+		_spectate_label.text = "관전할 플레이어를 기다리는 중"
+		return
+	_spectate_idx = posmod(_spectate_idx, lst.size())
+	var pid: String = str(lst[_spectate_idx][0])
+	var nm: String = "?"
+	if net and net.players.has(pid):
+		nm = str(net.players[pid].get("name", "?"))
+	_spectate_label.text = "관전: %s  (%d/%d)" % [nm, _spectate_idx + 1, lst.size()]
+
+
+func _update_spectator_camera() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var lst: Array = _spectate_list()
+	if lst.is_empty():
+		return
+	_spectate_idx = posmod(_spectate_idx, lst.size())
+	var t: Node3D = lst[_spectate_idx][1]
+	if not is_instance_valid(t):
+		return
+	var yaw: float = t.rotation.y
+	var back: Vector3 = Vector3(sin(yaw), 0.0, cos(yaw))
+	var focus: Vector3 = t.global_position + Vector3(0.0, 1.3, 0.0)
+	cam.global_position = focus + back * 4.0 + Vector3(0.0, 1.2, 0.0)
+	cam.look_at(focus, Vector3.UP)
