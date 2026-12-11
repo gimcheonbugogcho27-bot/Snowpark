@@ -107,15 +107,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export MSYS_NO_PATHCONV=1
           ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           VER="1.0.${{ github.run_number }}"
           mkdir -p build/setup
-          "$ISCC" //DAppName="4반의눈대전" //DExeName="SnowPark-Play.exe" \
-            //DSourceExe="$PWD/build/play/SnowPark-Play.exe" //DOutputBase="SnowPark-Play-Setup" //DAppVer="$VER" installer/setup.iss
-          "$ISCC" //DAppName="우리반 중계 PC" //DExeName="SnowPark-Relay.exe" \
-            //DSourceExe="$PWD/build/relay/SnowPark-Relay.exe" //DOutputBase="SnowPark-Relay-Setup" //DAppVer="$VER" installer/setup.iss
-          "$ISCC" //DAppName="4반의눈대전 관전" //DExeName="SnowPark-Spectate.exe" \
-            //DSourceExe="$PWD/build/spectate/SnowPark-Spectate.exe" //DOutputBase="SnowPark-Spectate-Setup" //DAppVer="$VER" installer/setup.iss
+          "$ISCC" "/DAppName=4반의눈대전" "/DExeName=SnowPark-Play.exe" \
+            "/DSourceExe=../build/play/SnowPark-Play.exe" "/DOutputBase=SnowPark-Play-Setup" "/DAppVer=$VER" installer/setup.iss
+          "$ISCC" "/DAppName=우리반 중계 PC" "/DExeName=SnowPark-Relay.exe" \
+            "/DSourceExe=../build/relay/SnowPark-Relay.exe" "/DOutputBase=SnowPark-Relay-Setup" "/DAppVer=$VER" installer/setup.iss
+          "$ISCC" "/DAppName=4반의눈대전 관전" "/DExeName=SnowPark-Spectate.exe" \
+            "/DSourceExe=../build/spectate/SnowPark-Spectate.exe" "/DOutputBase=SnowPark-Spectate-Setup" "/DAppVer=$VER" installer/setup.iss
+          ls -la build/setup
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
