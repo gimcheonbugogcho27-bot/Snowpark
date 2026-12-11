@@ -7,8 +7,8 @@
 #ifndef ExeName
   #define ExeName "SnowPark-Play.exe"
 #endif
-#ifndef SourceExe
-  #define SourceExe "..\build\play\SnowPark-Play.exe"
+#ifndef SourceDir
+  #define SourceDir "..\build\play"
 #endif
 #ifndef OutputBase
   #define OutputBase "SnowPark-Play-Setup"
@@ -39,7 +39,7 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "desktopicon"; Description: "바탕화면 바로가기 만들기"; GroupDescription: "추가 작업:"
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#ExeName}"

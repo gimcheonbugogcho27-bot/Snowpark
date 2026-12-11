@@ -30,6 +30,32 @@ jobs:
           mkdir -p "$TDIR" && mv tpz/templates/* "$TDIR/"
           echo "GODOT_BIN=$HOME/godot/godot-bin" >> "$GITHUB_ENV"
 
+      - name: Add WebRTC extension for EXE and APK (desktop/Android have no built-in WebRTC)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p webrtc-dl addons
+          gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[].name' | tee /tmp/webrtc-assets.txt
+          gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[] | select(.name | endswith(".zip")) | .browser_download_url' > /tmp/webrtc-urls.txt
+          test -s /tmp/webrtc-urls.txt || { echo "webrtc-native zip asset not found"; exit 1; }
+          i=0
+          while read -r url; do
+            i=$((i+1))
+            curl -fsSL -o "webrtc-dl/$i.zip" "$url"
+            unzip -q -o "webrtc-dl/$i.zip" -d "webrtc-dl/$i"
+          done < /tmp/webrtc-urls.txt
+          # .gdextension 파일이 들어 있는 폴더를 찾아 addons/webrtc 로 합침
+          found=0
+          while read -r ext; do
+            dir=$(dirname "$ext")
+            mkdir -p addons/webrtc
+            cp -r "$dir"/. addons/webrtc/
+            found=1
+          done < <(find webrtc-dl -name "*.gdextension")
+          test "$found" = "1" || { echo ".gdextension not found in the webrtc-native download"; exit 1; }
+          find addons/webrtc -maxdepth 3 | head -40
+
       - name: Tell Godot where the Android SDK and Java are
         run: |
           set -euo pipefail
@@ -54,6 +80,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/play
           "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" build/play/SnowPark-Play.exe
+          ls -la build/play
 
       - name: Export relay EXE (Windows)
         run: |
@@ -73,6 +100,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/spectate
           "$GODOT_BIN" --headless --path . --export-release "Windows Spectator" build/spectate/SnowPark-Spectate.exe
+          ls -la build/spectate
 
       - name: Export spectator APK (Android)
         run: |
@@ -112,11 +140,11 @@ jobs:
           VER="1.0.${{ github.run_number }}"
           mkdir -p build/setup
           "$ISCC" "/DAppName=4반의눈대전" "/DExeName=SnowPark-Play.exe" \
-            "/DSourceExe=../build/play/SnowPark-Play.exe" "/DOutputBase=SnowPark-Play-Setup" "/DAppVer=$VER" installer/setup.iss
+            "/DSourceDir=../build/play" "/DOutputBase=SnowPark-Play-Setup" "/DAppVer=$VER" installer/setup.iss
           "$ISCC" "/DAppName=우리반 중계 PC" "/DExeName=SnowPark-Relay.exe" \
-            "/DSourceExe=../build/relay/SnowPark-Relay.exe" "/DOutputBase=SnowPark-Relay-Setup" "/DAppVer=$VER" installer/setup.iss
+            "/DSourceDir=../build/relay" "/DOutputBase=SnowPark-Relay-Setup" "/DAppVer=$VER" installer/setup.iss
           "$ISCC" "/DAppName=4반의눈대전 관전" "/DExeName=SnowPark-Spectate.exe" \
-            "/DSourceExe=../build/spectate/SnowPark-Spectate.exe" "/DOutputBase=SnowPark-Spectate-Setup" "/DAppVer=$VER" installer/setup.iss
+            "/DSourceDir=../build/spectate" "/DOutputBase=SnowPark-Spectate-Setup" "/DAppVer=$VER" installer/setup.iss
           ls -la build/setup
 
       - name: Upload installers

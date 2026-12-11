@@ -12,3 +12,7 @@ assets/santa/
 # Editor-only plugin
 addons/godot_ai/
 addons/.godot_ai_update/
+
+# CI에서만 내려받는 WebRTC 확장 (EXE/APK 빌드용)
+/addons/webrtc/
+/webrtc-dl/
