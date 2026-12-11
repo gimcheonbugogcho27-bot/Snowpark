@@ -88,6 +88,59 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  installers:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: snowpark-builds
+          path: build
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Make setup installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          VER="1.0.${{ github.run_number }}"
+          mkdir -p build/setup
+          "$ISCC" //DAppName="4반의눈대전" //DExeName="SnowPark-Play.exe" \
+            //DSourceExe="$PWD/build/play/SnowPark-Play.exe" //DOutputBase="SnowPark-Play-Setup" //DAppVer="$VER" installer/setup.iss
+          "$ISCC" //DAppName="우리반 중계 PC" //DExeName="SnowPark-Relay.exe" \
+            //DSourceExe="$PWD/build/relay/SnowPark-Relay.exe" //DOutputBase="SnowPark-Relay-Setup" //DAppVer="$VER" installer/setup.iss
+          "$ISCC" //DAppName="4반의눈대전 관전" //DExeName="SnowPark-Spectate.exe" \
+            //DSourceExe="$PWD/build/spectate/SnowPark-Spectate.exe" //DOutputBase="SnowPark-Spectate-Setup" //DAppVer="$VER" installer/setup.iss
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-installers
+          path: build/setup/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    needs: [build, installers]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup-installers
+          path: release-files
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: snowpark-builds
+          path: build
+
       - name: Publish release page (latest)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,17 +149,16 @@ jobs:
           TAG="build-${{ github.run_number }}"
           git log -1 --format=%B > notes.md
           printf '\n\n---\n자동 빌드 · 커밋 %s\n' "${{ github.sha }}" >> notes.md
-          cd build
           gh release create "$TAG" \
             --target "${{ github.sha }}" \
             --title "우리반 4반의눈대전 빌드 ${{ github.run_number }}" \
-            --notes-file ../notes.md \
+            --notes-file notes.md \
             --latest \
-            play/SnowPark-Play.exe \
-            relay/SnowPark-Relay.exe \
-            spectate/SnowPark-Spectate.exe \
-            spectate/SnowPark-Spectate.apk \
-            apk/SnowPark-Play.apk
+            release-files/SnowPark-Play-Setup.exe \
+            release-files/SnowPark-Relay-Setup.exe \
+            release-files/SnowPark-Spectate-Setup.exe \
+            build/spectate/SnowPark-Spectate.apk \
+            build/apk/SnowPark-Play.apk
           # 오래된 빌드 릴리스는 최근 5개만 남기고 정리
           gh release list --limit 200 --json tagName --jq '.[5:][].tagName' | while read -r old; do
             gh release delete "$old" --cleanup-tag -y || true
