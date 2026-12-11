@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -84,3 +87,27 @@ jobs:
           path: build/
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish release page (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="build-${{ github.run_number }}"
+          git log -1 --format=%B > notes.md
+          printf '\n\n---\n자동 빌드 · 커밋 %s\n' "${{ github.sha }}" >> notes.md
+          cd build
+          gh release create "$TAG" \
+            --target "${{ github.sha }}" \
+            --title "우리반 4반의눈대전 빌드 ${{ github.run_number }}" \
+            --notes-file ../notes.md \
+            --latest \
+            play/SnowPark-Play.exe \
+            relay/SnowPark-Relay.exe \
+            spectate/SnowPark-Spectate.exe \
+            spectate/SnowPark-Spectate.apk \
+            apk/SnowPark-Play.apk
+          # 오래된 빌드 릴리스는 최근 5개만 남기고 정리
+          gh release list --limit 200 --json tagName --jq '.[5:][].tagName' | while read -r old; do
+            gh release delete "$old" --cleanup-tag -y || true
+          done
