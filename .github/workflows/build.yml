@@ -55,6 +55,8 @@ jobs:
           done < <(find webrtc-dl -name "*.gdextension")
           test "$found" = "1" || { echo ".gdextension not found in the webrtc-native download"; exit 1; }
           find addons/webrtc -maxdepth 3 | head -40
+          echo '--- gdextension files:'; find addons -name '*.gdextension' -exec sh -c 'echo "== $1"; cat "$1"' _ {} \;
+          echo '--- webrtc-dl tree:'; find webrtc-dl -name '*.gdextension'
 
       - name: Tell Godot where the Android SDK and Java are
         run: |
