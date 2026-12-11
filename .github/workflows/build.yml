@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           mkdir -p webrtc-dl addons
           gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[].name' | tee /tmp/webrtc-assets.txt
-          gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[] | select(.name | endswith(".zip")) | .browser_download_url' > /tmp/webrtc-urls.txt
+          gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[] | select(.name | test("extension.*\\.zip$")) | .browser_download_url' > /tmp/webrtc-urls.txt
           test -s /tmp/webrtc-urls.txt || { echo "webrtc-native zip asset not found"; exit 1; }
           i=0
           while read -r url; do
