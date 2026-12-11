@@ -1,0 +1,74 @@
+name: Build EXE and APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.7-stable"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.7-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv Godot_v4.7-stable_linux.x86_64 godot-bin
+          chmod +x godot-bin
+          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v4.7-stable_export_templates.tpz"
+          mkdir -p tpz && unzip -q templates.tpz -d tpz
+          TDIR="$HOME/.local/share/godot/export_templates/4.7.stable"
+          mkdir -p "$TDIR" && mv tpz/templates/* "$TDIR/"
+          echo "GODOT_BIN=$HOME/godot/godot-bin" >> "$GITHUB_ENV"
+
+      - name: Tell Godot where the Android SDK and Java are
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/godot"
+          printf '%s\n' \
+            '[gd_resource type="EditorSettings" format=3]' \
+            '' \
+            '[resource]' \
+            "export/android/android_sdk_path = \"${ANDROID_HOME}\"" \
+            "export/android/java_sdk_path = \"${JAVA_HOME}\"" \
+            > "$HOME/.config/godot/editor_settings-4.7.tres"
+          cat "$HOME/.config/godot/editor_settings-4.7.tres"
+
+      - name: Import projects
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --import
+          cd launcher && "$GODOT_BIN" --headless --path . --import
+
+      - name: Export play EXE (Windows)
+        run: |
+          set -euo pipefail
+          mkdir -p build/play
+          "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" build/play/SnowPark-Play.exe
+
+      - name: Export relay EXE (Windows)
+        run: |
+          set -euo pipefail
+          mkdir -p build/relay
+          cd launcher
+          "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" ../build/relay/SnowPark-Relay.exe
+
+      - name: Export play APK (Android)
+        run: |
+          set -euo pipefail
+          mkdir -p build/apk
+          "$GODOT_BIN" --headless --path . --export-debug "Android" build/apk/SnowPark-Play.apk
+
+      - name: Upload builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: snowpark-builds
+          path: build/
+          if-no-files-found: error
+          retention-days: 30
