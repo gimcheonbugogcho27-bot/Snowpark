@@ -56,6 +56,7 @@ func _ready() -> void:
 	_brokers = [SupabaseConfig.realtime_url()]
 	my_id = "p_%d_%d" % [randi() % 900000 + 100000, Time.get_ticks_msec() % 10000]
 	mqtt.mqtt_connected.connect(_on_mqtt_connected)
+	mqtt.stage.connect(_on_mqtt_stage)
 	mqtt.mqtt_subscribed.connect(_on_mqtt_subscribed)
 	mqtt.mqtt_disconnected.connect(_on_mqtt_disconnected)
 	mqtt.mqtt_message.connect(_on_mqtt_message)
@@ -156,6 +157,11 @@ func _try_next_broker(msg: String) -> void:
 	else:
 		mqtt.close()
 		status_changed.emit("교실 중계 PC를 찾을 수 없습니다. 선생님 PC에서 중계 프로그램이 켜져 있는지 확인해 주세요.", true)
+
+
+func _on_mqtt_stage(text: String) -> void:
+	if not is_connected_to_room:
+		status_changed.emit(text, false)
 
 
 func _on_mqtt_connected() -> void:

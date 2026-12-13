@@ -8,6 +8,8 @@ signal mqtt_connected
 signal mqtt_subscribed
 signal mqtt_disconnected
 signal mqtt_message(topic: String, payload: String)
+## 연결 단계 진단 문구 (상태 표시용)
+signal stage(text: String)
 
 const HUB_ID: String = "hub"
 const SIGNAL_POLL_SEC: float = 0.6
@@ -133,6 +135,7 @@ func _on_local_sdp(type: String, sdp: String) -> void:
 	if _pc == null:
 		return
 	_pc.set_local_description(type, sdp)
+	stage.emit("선생님 PC에 연결 요청 보내는 중...")
 	_send_signal(HUB_ID, type, sdp)
 
 
@@ -142,7 +145,12 @@ func _on_local_ice(media: String, index: int, cand_name: String) -> void:
 
 func _send_signal(to_id: String, kind: String, data: String) -> void:
 	var rows: Array = [{"from_id": _peer_id, "to_id": to_id, "kind": kind, "data": data}]
-	_http_send(HTTPClient.METHOD_POST, SIGNAL_TABLE, JSON.stringify(rows), Callable())
+	_http_send(HTTPClient.METHOD_POST, SIGNAL_TABLE, JSON.stringify(rows), _on_send_done.bind(kind))
+
+
+func _on_send_done(ok: bool, _text: String, kind: String) -> void:
+	if not ok:
+		stage.emit("연결 요청 전송 실패 (인터넷 또는 신호 서버 확인) [%s]" % kind)
 
 
 func _poll_signals() -> void:
@@ -152,7 +160,10 @@ func _poll_signals() -> void:
 
 
 func _on_signals_fetched(ok: bool, text: String) -> void:
-	if not ok or _pc == null:
+	if not ok:
+		stage.emit("신호 서버에서 응답을 읽지 못함 (인터넷 확인)")
+		return
+	if _pc == null:
 		return
 	var rows: Variant = JSON.parse_string(text)
 	if not (rows is Array) or rows.is_empty():
@@ -163,6 +174,7 @@ func _on_signals_fetched(ok: bool, text: String) -> void:
 		var kind: String = str(r["kind"])
 		var data: String = str(r["data"])
 		if kind == "answer" and not _remote_set:
+			stage.emit("선생님 PC 응답 받음, 연결 설정 중...")
 			_pc.set_remote_description("answer", data)
 			_remote_set = true
 			for c in _pending_ice:
