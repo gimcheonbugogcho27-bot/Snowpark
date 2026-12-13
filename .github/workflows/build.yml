@@ -35,15 +35,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p webrtc-dl addons
+          DL="$RUNNER_TEMP/webrtc-dl"
+          rm -rf "$DL"; mkdir -p "$DL" addons
           gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[].name' | tee /tmp/webrtc-assets.txt
           gh api repos/godotengine/webrtc-native/releases/latest --jq '.assets[] | select(.name | test("extension.*\\.zip$")) | .browser_download_url' > /tmp/webrtc-urls.txt
           test -s /tmp/webrtc-urls.txt || { echo "webrtc-native zip asset not found"; exit 1; }
           i=0
           while read -r url; do
             i=$((i+1))
-            curl -fsSL -o "webrtc-dl/$i.zip" "$url"
-            unzip -q -o "webrtc-dl/$i.zip" -d "webrtc-dl/$i"
+            curl -fsSL -o "$DL/$i.zip" "$url"
+            unzip -q -o "$DL/$i.zip" -d "$DL/$i"
           done < /tmp/webrtc-urls.txt
           # .gdextension 파일이 들어 있는 폴더를 찾아 addons/webrtc 로 합침
           found=0
@@ -52,11 +53,11 @@ jobs:
             mkdir -p addons/webrtc
             cp -r "$dir"/. addons/webrtc/
             found=1
-          done < <(find webrtc-dl -name "*.gdextension")
+          done < <(find "$DL" -name "*.gdextension")
           test "$found" = "1" || { echo ".gdextension not found in the webrtc-native download"; exit 1; }
           find addons/webrtc -maxdepth 3 | head -40
           echo '--- gdextension files:'; find addons -name '*.gdextension' -exec sh -c 'echo "== $1"; cat "$1"' _ {} \;
-          echo '--- webrtc-dl tree:'; find webrtc-dl -name '*.gdextension'
+          echo '--- webrtc download (outside project):'; find "$DL" -name '*.gdextension'
 
       - name: Tell Godot where the Android SDK and Java are
         run: |
