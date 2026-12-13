@@ -150,7 +150,7 @@ func _send_signal(to_id: String, kind: String, data: String) -> void:
 
 func _on_send_done(ok: bool, _text: String, kind: String) -> void:
 	if not ok:
-		stage.emit("연결 요청 전송 실패 (인터넷 또는 신호 서버 확인) [%s]" % kind)
+		stage.emit("연결 요청 전송 실패 [%s] %s" % [kind, _text.left(140)])
 
 
 func _poll_signals() -> void:
@@ -282,5 +282,8 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 	_current_cb = Callable()
 	if cb.is_valid():
 		var ok: bool = result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300
-		cb.call(ok, body.get_string_from_utf8())
+		var txt: String = body.get_string_from_utf8()
+		if not ok:
+			txt = "result=%d code=%d %s" % [result, code, txt.left(100)]
+		cb.call(ok, txt)
 	_pump()
