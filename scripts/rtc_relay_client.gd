@@ -14,6 +14,8 @@ signal stage(text: String)
 const HUB_ID: String = "hub"
 const SIGNAL_POLL_SEC: float = 0.6
 const SIGNAL_TABLE: String = "/rest/v1/snow_park_signal"
+## 데스크톱·안드로이드 빌드는 학교 네트워크가 Supabase 직접 요청을 막을 수 있어 Render 프록시를 거칩니다.
+const NATIVE_SIGNAL_BASE: String = "https://snowpark-signal.onrender.com/sig"
 const ICE_CONFIG: Dictionary = {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
 
 var is_mqtt_ready: bool = false
@@ -228,7 +230,8 @@ func _pump() -> void:
 	var headers: PackedStringArray = SupabaseConfig.rest_headers()
 	headers.append("Prefer: return=minimal")
 	_http_busy = true
-	var err: Error = _http.request(SupabaseConfig.URL + str(job["path"]), headers, int(job["method"]), str(job["body"]))
+	var base: String = NATIVE_SIGNAL_BASE
+	var err: Error = _http.request(base + str(job["path"]), headers, int(job["method"]), str(job["body"]))
 	if err != OK:
 		_http_busy = false
 		var cb: Callable = _current_cb
