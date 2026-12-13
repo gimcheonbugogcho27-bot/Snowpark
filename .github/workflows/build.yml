@@ -92,6 +92,13 @@ jobs:
           cd launcher
           "$GODOT_BIN" --headless --path . --export-release "Windows Desktop" ../build/relay/SnowPark-Relay.exe
 
+      - name: Export relay APK (Android)
+        run: |
+          set -euo pipefail
+          mkdir -p build/relay
+          cd launcher
+          "$GODOT_BIN" --headless --path . --export-debug "Android Relay" ../build/relay/SnowPark-Relay.apk
+
       - name: Export play APK (Android)
         run: |
           set -euo pipefail
@@ -191,7 +198,8 @@ jobs:
             release-files/SnowPark-Relay-Setup.exe \
             release-files/SnowPark-Spectate-Setup.exe \
             build/spectate/SnowPark-Spectate.apk \
-            build/apk/SnowPark-Play.apk
+            build/apk/SnowPark-Play.apk \
+            build/relay/SnowPark-Relay.apk
           # 오래된 빌드 릴리스는 최근 5개만 남기고 정리
           gh release list --limit 200 --json tagName --jq '.[5:][].tagName' | while read -r old; do
             gh release delete "$old" --cleanup-tag -y || true
