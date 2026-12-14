@@ -45,6 +45,7 @@
     { urls: "stun:stun.l.google.com:19302" },
     { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" }
   ] };
+  const ICE_PROXY = "https://snowpark-signal.onrender.com/sig";
   const SIGNAL_MS = 600;
   const CLEAN_MS = 60000;
   const STALE_SEC = 120;
@@ -110,8 +111,20 @@
     }
   }
 
-  function makePeer(id) {
-    const pc = new RTCPeerConnection(ICE);
+  async function fetchIce() {
+    // 서버가 Xirsys에서 받은 임시 TURN 자격 정보를 전달 (실패하면 기본 설정 사용)
+    try {
+      const r = await fetch(ICE_PROXY + "/ice", { cache: "no-store" });
+      if (r.ok) {
+        const d = await r.json();
+        if (d && d.iceServers) return d;
+      }
+    } catch (e) {}
+    return ICE;
+  }
+
+  function makePeer(id, cfg) {
+    const pc = new RTCPeerConnection(cfg || ICE);
     const info = { pc: pc, ch: null, room: "", sid: "", joined: false, pendingIce: [], remoteSet: false };
     peers.set(id, info);
     pc.onicecandidate = (e) => {
@@ -134,7 +147,8 @@
 
   async function onOffer(id, sdp) {
     if (peers.has(id)) dropPeer(id);
-    const info = makePeer(id);
+    const cfg = await fetchIce();
+    const info = makePeer(id, cfg);
     await info.pc.setRemoteDescription({ type: "offer", sdp: sdp });
     info.remoteSet = true;
     for (const c of info.pendingIce) await info.pc.addIceCandidate(c).catch(() => {});

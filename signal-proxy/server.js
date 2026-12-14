@@ -17,11 +17,51 @@ function readBody(req) {
   });
 }
 
+let iceCache = null;
+let iceCachedAt = 0;
+
+// Xirsys에서 짧은 시간 유효한 ICE 서버 목록을 받아 10분간 캐시
+async function getIce() {
+  const now = Date.now();
+  if (iceCache && now - iceCachedAt < 10 * 60 * 1000) return iceCache;
+  const ident = process.env.XIRSYS_IDENT;
+  const secret = process.env.XIRSYS_SECRET;
+  const channel = process.env.XIRSYS_CHANNEL;
+  if (!ident || !secret || !channel) throw new Error("XIRSYS_* env not set");
+  const auth = Buffer.from(ident + ":" + secret).toString("base64");
+  const r = await fetch("https://global.xirsys.net/_turn/" + encodeURIComponent(channel), {
+    method: "PUT",
+    headers: { Authorization: "Basic " + auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ format: "urls" }),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error("xirsys " + r.status);
+  const data = JSON.parse(text);
+  let servers = data && data.v && data.v.iceServers ? data.v.iceServers : null;
+  if (!servers) throw new Error("no iceServers in response");
+  if (!Array.isArray(servers)) servers = [servers];
+  servers = [{ urls: "stun:stun.l.google.com:19302" }, ...servers];
+  iceCache = { iceServers: servers };
+  iceCachedAt = now;
+  return iceCache;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/" || url.pathname === "/health") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     return res.end("ok");
+  }
+  if (url.pathname === PREFIX + "/ice") {
+    // Xirsys 임시 TURN 자격 정보 (secret은 Render 환경 변수에만 있음)
+    try {
+      const ice = await getIce();
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify(ice));
+    } catch (e) {
+      res.writeHead(502, { "Content-Type": "text/plain" });
+      return res.end("ice error: " + e.message);
+    }
   }
   if (!url.pathname.startsWith(PREFIX + TABLE)) {
     res.writeHead(404, { "Content-Type": "text/plain" });

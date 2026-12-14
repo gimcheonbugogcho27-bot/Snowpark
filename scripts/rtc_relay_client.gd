@@ -45,17 +45,39 @@ var _current_cb: Callable = Callable()
 func connect_broker(_url: String) -> Error:
 	close()
 	_peer_id = "c%d%d" % [Time.get_ticks_usec(), randi() % 100000]
+	connecting = true
+	_remote_set = false
+	if OS.has_feature("web"):
+		return _start_peer(ICE_CONFIG)
+	# 데스크톱·안드로이드: 서버에서 임시 TURN 자격 정보를 받은 뒤 연결 시작 (실패 시 기본 설정 사용)
+	_http_send(HTTPClient.METHOD_GET, "/ice", "", _on_ice_fetched)
+	return OK
+
+
+func _on_ice_fetched(ok: bool, text: String) -> void:
+	if not connecting or _pc != null:
+		return
+	var cfg: Dictionary = ICE_CONFIG
+	if ok:
+		var d: Variant = JSON.parse_string(text)
+		if d is Dictionary and d.has("iceServers"):
+			cfg = d
+	else:
+		stage.emit("TURN 자격 정보를 받지 못해 기본 설정으로 연결합니다")
+	_start_peer(cfg)
+
+
+func _start_peer(cfg: Dictionary) -> Error:
 	_pc = WebRTCPeerConnection.new()
-	var err: Error = _pc.initialize(ICE_CONFIG)
+	var err: Error = _pc.initialize(cfg)
 	if err != OK:
 		_pc = null
+		connecting = false
 		return err
 	_pc.session_description_created.connect(_on_local_sdp)
 	_pc.ice_candidate_created.connect(_on_local_ice)
 	_channel = _pc.create_data_channel("relay", {"ordered": true})
 	_pc.create_offer()
-	connecting = true
-	_remote_set = false
 	return OK
 
 
