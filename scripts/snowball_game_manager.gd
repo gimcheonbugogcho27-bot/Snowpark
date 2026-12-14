@@ -1654,9 +1654,27 @@ func _style_glass_input(le: LineEdit) -> void:
 
 
 
+func _is_touch_web() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	if OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		return true
+	if Engine.has_singleton("JavaScriptBridge"):
+		var r: Variant = JavaScriptBridge.eval("(navigator.maxTouchPoints||0) > 0 && !window.matchMedia('(hover: hover) and (pointer: fine)').matches")
+		return r == true
+	return false
+
+
+func _web_url_param(key: String) -> String:
+	if not (OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge")):
+		return ""
+	var r: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('%s') || ''" % key)
+	return str(r) if r != null else ""
+
+
 func _attach_mobile_web_prompt(le: LineEdit, prompt_title: String) -> void:
 	le.virtual_keyboard_enabled = true
-	if not (OS.has_feature("web_android") or OS.has_feature("web_ios")):
+	if not _is_touch_web():
 		return
 	le.gui_input.connect(func(ev: InputEvent):
 		var tapped: bool = false
@@ -1778,7 +1796,8 @@ func _build_lobby_ui() -> void:
 	nick_row.add_child(nick_lbl)
 
 	_nick_input = LineEdit.new()
-	_nick_input.text = "눈사람%d" % (randi() % 900 + 100)
+	var _acct_nick: String = _web_url_param("nick").strip_edges()
+	_nick_input.text = _acct_nick.substr(0, 12) if _acct_nick != "" else "눈사람%d" % (randi() % 900 + 100)
 	_nick_input.placeholder_text = "닉네임을 입력하세요"
 	_nick_input.max_length = 12
 	_nick_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
