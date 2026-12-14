@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 
 	if mqtt.connecting and not mqtt.is_mqtt_ready:
 		_connect_timeout += delta
-		if _connect_timeout > 15.0:
+		if _connect_timeout > 120.0:
 			_try_next_broker("서버 응답 지연, 예비 채널 연결 중...")
 	elif is_connected_to_room:
 		_heartbeat_timer += delta
