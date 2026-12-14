@@ -202,6 +202,10 @@ jobs:
         run: |
           set -euo pipefail
           TAG="build-${{ github.run_number }}"
+          # 한 번에 받을 수 있는 묶음 zip (PC 설치 파일 3종 / 안드로이드 APK 3종)
+          mkdir -p bundles
+          zip -j bundles/SnowPark-PC-all.zip release-files/SnowPark-Play-Setup.exe release-files/SnowPark-Relay-Setup.exe release-files/SnowPark-Spectate-Setup.exe
+          zip -j bundles/SnowPark-Android-all.zip build/apk/SnowPark-Play.apk build/spectate/SnowPark-Spectate.apk build/relay/SnowPark-Relay.apk
           git log -1 --format=%B > notes.md
           printf '\n\n---\n자동 빌드 · 커밋 %s\n' "${{ github.sha }}" >> notes.md
           gh release create "$TAG" \
@@ -214,7 +218,9 @@ jobs:
             release-files/SnowPark-Spectate-Setup.exe \
             build/spectate/SnowPark-Spectate.apk \
             build/apk/SnowPark-Play.apk \
-            build/relay/SnowPark-Relay.apk
+            build/relay/SnowPark-Relay.apk \
+            bundles/SnowPark-PC-all.zip \
+            bundles/SnowPark-Android-all.zip
           # 오래된 빌드 릴리스는 최근 5개만 남기고 정리
           gh release list --limit 200 --json tagName --jq '.[5:][].tagName' | while read -r old; do
             gh release delete "$old" --cleanup-tag -y || true
