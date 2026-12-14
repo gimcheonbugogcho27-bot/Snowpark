@@ -12,12 +12,18 @@ const LOBBY_BG_TEX := preload("res://assets/ui/lobby_bg.jpg")
 const TOTAL_CAMPAIGN_ROUNDS: int = 5
 
 const PVP_SPAWN_POINTS: Array[Vector3] = [
-	Vector3(0.0, 0.85, 14.5),
-	Vector3(0.0, 0.85, -14.5),
+	# 0~4: 빨강팀(왼쪽)
+	Vector3(-11.0, 0.85, -8.0),
+	Vector3(-11.0, 0.85, -4.0),
 	Vector3(-11.0, 0.85, 0.0),
+	Vector3(-11.0, 0.85, 4.0),
+	Vector3(-11.0, 0.85, 8.0),
+	# 5~9: 파랑팀(오른쪽)
+	Vector3(11.0, 0.85, -8.0),
+	Vector3(11.0, 0.85, -4.0),
 	Vector3(11.0, 0.85, 0.0),
-	Vector3(-9.0, 0.85, -11.5),
-	Vector3(9.0, 0.85, 11.5),
+	Vector3(11.0, 0.85, 4.0),
+	Vector3(11.0, 0.85, 8.0),
 ]
 
 const ARENA_SPAWN_POINTS: Array[Vector3] = [
@@ -180,6 +186,7 @@ var _code_input: LineEdit
 var _room_code_label: Label
 var _room_status_label: Label
 var _room_players_label: Label
+var _team_btn_box: HFlowContainer
 var _host_start_btn: Button
 var _lobby_status_label: Label
 
@@ -1107,15 +1114,15 @@ func _on_mouse_capture_changed(captured: bool) -> void:
 
 func _update_top_hud() -> void:
 	if is_pvp_mode and net:
-		var my_info: Dictionary = net.players.get(net.my_id, {})
-		var my_wins: int = int(my_info.get("wins", 0))
-		var my_rk: int = int(my_info.get("round_kills", 0))
+		var my_team: String = net.team_of(net.my_id)
+		var enemy_team: String = "B" if my_team == "A" else "A"
+		var alive_c: Dictionary = net.alive_counts()
 		if _round_label:
 			_round_label.text = "PVP R%d  |  %d초" % [maxi(net.current_pvp_round, 1), int(ceilf(net.round_time_left))]
 		if _enemies_label:
-			_enemies_label.text = "이번 라운드 %d킬 (목표 %d)" % [my_rk, net.KILLS_TO_WIN_ROUND]
+			_enemies_label.text = "우리 팀 %d명 / 상대 %d명 생존" % [int(alive_c.get(my_team, 0)), int(alive_c.get(enemy_team, 0))]
 		if _score_label:
-			_score_label.text = "내 승리 %d / %d" % [my_wins, net.WINS_TO_CHAMPION]
+			_score_label.text = "빨강 %d : %d 파랑" % [int(net.team_wins.get("A", 0)), int(net.team_wins.get("B", 0))]
 		return
 
 	if _round_label:
@@ -1900,6 +1907,11 @@ func _build_lobby_ui() -> void:
 	_room_players_label.add_theme_color_override("font_color", Color(0.95, 0.99, 1.0, 0.96))
 	plist_scroll.add_child(_room_players_label)
 
+	_team_btn_box = HFlowContainer.new()
+	_team_btn_box.add_theme_constant_override("h_separation", 8)
+	_team_btn_box.add_theme_constant_override("v_separation", 6)
+	_lobby_room_box.add_child(_team_btn_box)
+
 	var rbtn_row := HBoxContainer.new()
 	rbtn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	rbtn_row.add_theme_constant_override("separation", 12)
@@ -2021,9 +2033,12 @@ func _on_net_roster_updated(p_dict: Dictionary) -> void:
 		for pid in p_dict.keys():
 			var info: Dictionary = p_dict[pid]
 			var tag: String = " (나)" if pid == net.my_id else ""
-			lines.append("%d. %s%s" % [idx, str(info.get("name", "플레이어")), tag])
+			var tt: String = net.team_of(pid) if net else ""
+			var tlabel: String = ("[%s] " % net.team_name(tt)) if tt != "" else ""
+			lines.append("%d. %s%s%s" % [idx, tlabel, str(info.get("name", "플레이어")), tag])
 			idx += 1
 		_room_players_label.text = "\n".join(lines) if not lines.is_empty() else "대기 중인 플레이어가 없습니다."
+	_rebuild_team_buttons(p_dict)
 	if _host_start_btn and net and net.is_host:
 		var enough: bool = p_dict.size() >= 2
 		_host_start_btn.disabled = not enough
@@ -2039,6 +2054,37 @@ func _on_net_roster_updated(p_dict: Dictionary) -> void:
 					stale_av.queue_free()
 				_remote_avatars.erase(existing_pid)
 		_update_top_hud()
+
+
+func _rebuild_team_buttons(p_dict: Dictionary) -> void:
+	if _team_btn_box == null:
+		return
+	for c in _team_btn_box.get_children():
+		c.queue_free()
+	if net == null or not net.is_host or net.match_active:
+		return
+	for pid in p_dict.keys():
+		var cur: String = net.team_of(pid)
+		var nxt: String = "B" if cur == "A" else "A"
+		var btn := Button.new()
+		btn.text = "%s → %s" % [str(p_dict[pid].get("name", "플레이어")), net.team_name(nxt)]
+		btn.custom_minimum_size = Vector2(170, 40)
+		btn.pressed.connect(_on_team_toggle_pressed.bind(pid, nxt))
+		_team_btn_box.add_child(btn)
+
+
+func _on_team_toggle_pressed(pid: String, team: String) -> void:
+	if net and net.is_host:
+		net.host_set_team(pid, team)
+
+
+func _team_spawn_candidates() -> Array[Vector3]:
+	var my_team: String = net.team_of(net.my_id) if net else "A"
+	var base: int = 5 if my_team == "B" else 0
+	var out: Array[Vector3] = []
+	for i in range(base, base + 5):
+		out.append(PVP_SPAWN_POINTS[i])
+	return out
 
 
 func _on_net_connection_lost(reason: String) -> void:
@@ -2097,7 +2143,7 @@ func _begin_pvp_round(round_num: int, spawn_map: Dictionary) -> void:
 	if is_spectator:
 		_setup_spectator_view()
 	_update_top_hud()
-	_show_banner("PVP ROUND %d" % round_num, "60초 데스매치! 최다 킬 달성 (3초 리스폰)", 2.2)
+	_show_banner("PVP ROUND %d" % round_num, "60초 5대5 팀전! 상대 팀을 전멸시키세요 (같은 팀은 피해 없음)", 2.2)
 	SnowSfx.play_2d(self, "round_start", -5.0)
 
 
@@ -2121,9 +2167,9 @@ func _do_pvp_respawn() -> void:
 		return
 	if net and net._round_ending:
 		return
-	var best_sp: Vector3 = PVP_SPAWN_POINTS[randi() % PVP_SPAWN_POINTS.size()]
+	var best_sp: Vector3 = _team_spawn_candidates()[randi() % 5]
 	var best_min_d: float = -1.0
-	for cand in PVP_SPAWN_POINTS:
+	for cand in _team_spawn_candidates():
 		var min_d: float = 999.0
 		for pid in _remote_avatars.keys():
 			var av: Node3D = _remote_avatars[pid]
@@ -2158,6 +2204,10 @@ func _on_pvp_snowball_fired(origin: Vector3, vel: Vector3, dmg: float, radius: f
 
 func _on_pvp_hit_landed(victim_id: String, dmg: float, headshot: bool, freeze_dur: float, knock_dir: Vector3) -> void:
 	if is_pvp_mode and net and net.is_connected_to_room:
+		# 같은 팀에게는 피해를 주지 않는다
+		var vt: String = net.team_of(victim_id)
+		if vt != "" and vt == net.team_of(net.my_id):
+			return
 		net.send_hit(victim_id, dmg, headshot, freeze_dur, knock_dir)
 
 
@@ -2194,6 +2244,9 @@ func _on_remote_throw_received(pid: String, origin: Vector3, vel: Vector3, dmg: 
 
 func _on_remote_hit_received(victim_id: String, attacker_id: String, dmg: float, headshot: bool, freeze_dur: float, knock_dir: Vector3) -> void:
 	if not is_pvp_mode or not net:
+		return
+	var att_t: String = net.team_of(attacker_id)
+	if att_t != "" and att_t == net.team_of(victim_id):
 		return
 	if victim_id == net.my_id and player:
 		player.take_damage(dmg, knock_dir, attacker_id, freeze_dur)
@@ -2284,7 +2337,7 @@ func _on_pvp_round_ended(winner_id: String, winner_name: String, round_num: int,
 			_touch_controls.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_on_mouse_capture_changed(false)
-		var i_won: bool = (net != null and winner_id == net.my_id)
+		var i_won: bool = (net != null and winner_id != "" and winner_id == net.team_of(net.my_id))
 		SnowSfx.play_2d(self, "round_clear" if i_won else "game_over", -4.0)
 		_show_pvp_result_overlay(winner_name, i_won)
 		return

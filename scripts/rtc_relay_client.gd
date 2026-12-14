@@ -422,7 +422,7 @@ func _drop_peer(pid: String, announce: bool) -> void:
 	if announce and bool(info["joined"]) and str(info["room"]) == _host_room and not str(info["sid"]).is_empty():
 		# 나간 플레이어를 같은 방 사람들과 방장 게임에 알려서 캐릭터가 사라지게 함
 		var t: String = "snowpark/pvp/%s/leave" % _host_room
-		var p: String = JSON.stringify({"id": info["sid"]})
+		var p: String = JSON.stringify({"sid": info["sid"]})
 		_broadcast(JSON.stringify({"t": t, "p": p}), "")
 		mqtt_message.emit(t, p)
 	var ch = info["ch"]

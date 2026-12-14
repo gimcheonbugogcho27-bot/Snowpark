@@ -105,6 +105,7 @@ func host_room(player_name: String) -> String:
 	_next_slot = 0
 	players.clear()
 	players[my_id] = {
+		"team": "A",
 		"name": my_name,
 		"wins": 0,
 		"kills": 0,
@@ -257,7 +258,8 @@ func host_start_match() -> void:
 	round_time_left = ROUND_DURATION_SEC
 	_round_ending = false
 	_seen_elims.clear()
-	_seen_elims.clear()
+	_ensure_teams()
+	team_wins = {"A": 0, "B": 0}
 	for pid in players.keys():
 		players[pid]["wins"] = 0
 		players[pid]["kills"] = 0
@@ -285,11 +287,15 @@ func host_start_next_round(round_num: int) -> void:
 
 
 func _build_spawn_map() -> Dictionary:
+	# 값: 빨강팀 0~4, 파랑팀 5~9 (game manager 의 PVP_SPAWN_POINTS 순서와 맞춤)
 	var m: Dictionary = {}
-	var idx: int = 0
+	var cnt: Dictionary = {"A": 0, "B": 0}
 	for pid in players.keys():
-		m[pid] = idx
-		idx += 1
+		var t: String = team_of(pid)
+		if not cnt.has(t):
+			t = "A"
+		m[pid] = int(cnt[t]) + (5 if t == "B" else 0)
+		cnt[t] = int(cnt[t]) + 1
 	return m
 
 
@@ -378,12 +384,14 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 						"kills": 0,
 						"round_kills": 0,
 						"alive": not match_active,
+						"team": "",
 						"slot": _allocate_slot(),
 						"last_seen": _now_sec(),
 					}
 				else:
 					players[sid]["name"] = p_name
 					players[sid]["last_seen"] = _now_sec()
+				_ensure_teams()
 				_broadcast_roster()
 				roster_updated.emit(players)
 		"hb":
@@ -453,6 +461,9 @@ func _on_mqtt_message(topic: String, payload: String) -> void:
 				var wname: String = str(d.get("wname", ""))
 				var r_num: int = int(d.get("round", 1))
 				var m_over: bool = bool(d.get("over", false))
+				var tw: Variant = d.get("twins", null)
+				if tw is Dictionary:
+					team_wins = (tw as Dictionary).duplicate()
 				if m_over:
 					match_active = false
 				var incoming_p: Variant = d.get("players", null)
@@ -539,19 +550,82 @@ func _handle_elimination(victim_id: String, attacker_id: String, elim_id: String
 	_publish_json("kill_event", {"vid": victim_id, "aid": attacker_id, "eid": elim_id})
 	_broadcast_roster()
 	roster_updated.emit(players)
-	if not attacker_id.is_empty() and players.has(attacker_id):
-		if int(players[attacker_id].get("round_kills", 0)) >= KILLS_TO_WIN_ROUND:
-			_finish_pvp_round()
+	_check_team_round()
 
 
 var current_pvp_round: int = 1
+
+# --- 5대5 팀전 ---
+# 팀 A = 빨강, 팀 B = 파랑. 방장이 대전 전에 팀을 바꿀 수 있다.
+var team_wins: Dictionary = {"A": 0, "B": 0}
+
+
+func team_of(pid: String) -> String:
+	return str(players.get(pid, {}).get("team", ""))
+
+
+func team_name(t: String) -> String:
+	if t == "A":
+		return "빨강팀"
+	if t == "B":
+		return "파랑팀"
+	return "무소속"
+
+
+func team_counts() -> Dictionary:
+	var c: Dictionary = {"A": 0, "B": 0}
+	for pid in players.keys():
+		var t: String = team_of(pid)
+		if c.has(t):
+			c[t] = int(c[t]) + 1
+	return c
+
+
+func alive_counts() -> Dictionary:
+	var c: Dictionary = {"A": 0, "B": 0}
+	for pid in players.keys():
+		var t: String = team_of(pid)
+		if c.has(t) and bool(players[pid].get("alive", true)):
+			c[t] = int(c[t]) + 1
+	return c
+
+
+# 팀이 없는 참가자를 인원이 적은 팀에 배정 (방장만 실행)
+func _ensure_teams() -> void:
+	for pid in players.keys():
+		var t: String = team_of(pid)
+		if t != "A" and t != "B":
+			var c: Dictionary = team_counts()
+			players[pid]["team"] = "A" if int(c["A"]) <= int(c["B"]) else "B"
+
+
+# 방장이 참가자의 팀을 바꿈 (대전 중에는 불가)
+func host_set_team(pid: String, team: String) -> void:
+	if not is_host or not players.has(pid) or match_active:
+		return
+	if team != "A" and team != "B":
+		return
+	players[pid]["team"] = team
+	_broadcast_roster()
+	roster_updated.emit(players)
+
+
+# 한 팀이 전멸하면 라운드 종료 (킬 수 기준 종료는 팀전에서 사용하지 않음)
+func _check_team_round() -> void:
+	if not is_host or not match_active or _round_ending:
+		return
+	var total: Dictionary = team_counts()
+	var alive: Dictionary = alive_counts()
+	var a_out: bool = int(total["A"]) > 0 and int(alive["A"]) == 0
+	var b_out: bool = int(total["B"]) > 0 and int(alive["B"]) == 0
+	if a_out or b_out or players.size() <= 1:
+		_finish_pvp_round()
 
 
 func _check_round_winner() -> void:
 	if not is_host or not match_active:
 		return
-	if players.size() <= 1:
-		_finish_pvp_round()
+	_check_team_round()
 
 
 func _finish_pvp_round() -> void:
@@ -559,43 +633,40 @@ func _finish_pvp_round() -> void:
 		return
 	_round_ending = true
 
-	var best_id: String = ""
-	var best_rk: int = -1
-	var tie: bool = false
-	for pid in players.keys():
-		var rk: int = int(players[pid].get("round_kills", 0))
-		if rk > best_rk:
-			best_rk = rk
-			best_id = pid
-			tie = false
-		elif rk == best_rk:
-			tie = true
+	# 승자 팀: 한 팀만 남았거나 한 팀 전멸 > 시간 종료 시 살아있는 인원이 많은 팀 (동수면 무승부)
+	var total: Dictionary = team_counts()
+	var alive: Dictionary = alive_counts()
+	var win_team: String = ""
+	if int(total["A"]) > 0 and int(total["B"]) == 0:
+		win_team = "A"
+	elif int(total["B"]) > 0 and int(total["A"]) == 0:
+		win_team = "B"
+	elif int(alive["A"]) == 0 and int(alive["B"]) > 0:
+		win_team = "B"
+	elif int(alive["B"]) == 0 and int(alive["A"]) > 0:
+		win_team = "A"
+	elif int(alive["A"]) != int(alive["B"]):
+		win_team = "A" if int(alive["A"]) > int(alive["B"]) else "B"
 
-	var wid: String = "" if (tie or best_rk <= 0) else best_id
-	var wname: String = str(players[wid].get("name", "무승부")) if not wid.is_empty() and players.has(wid) else "무승부"
-	if not wid.is_empty() and players.has(wid):
-		players[wid]["wins"] = int(players[wid].get("wins", 0)) + 1
-
-	var match_over: bool = (players.size() <= 1) or ((not wid.is_empty()) and int(players[wid].get("wins", 0)) >= WINS_TO_CHAMPION) or (current_pvp_round >= MAX_PVP_ROUNDS)
-	if match_over and players.size() > 1 and (wid.is_empty() or int(players[wid].get("wins", 0)) < WINS_TO_CHAMPION):
-		# 최대 라운드까지 끝나면 승수가 가장 많은 사람이 우승 (동점이면 무승부)
-		var top_id: String = ""
-		var top_wins: int = -1
-		var top_tie: bool = false
+	if win_team != "":
+		team_wins[win_team] = int(team_wins.get(win_team, 0)) + 1
 		for pid in players.keys():
-			var w: int = int(players[pid].get("wins", 0))
-			if w > top_wins:
-				top_wins = w
-				top_id = pid
-				top_tie = false
-			elif w == top_wins:
-				top_tie = true
-		wid = "" if top_tie else top_id
-		wname = "무승부" if top_tie else str(players[top_id].get("name", "플레이어"))
-	if players.size() <= 1 and wid.is_empty() and players.size() == 1:
-		var solo_id: String = str(players.keys()[0])
-		wid = solo_id
-		wname = "%s (상대 퇴장)" % str(players[solo_id].get("name", "플레이어"))
+			if team_of(pid) == win_team:
+				players[pid]["wins"] = int(players[pid].get("wins", 0)) + 1
+
+	var a_w: int = int(team_wins["A"])
+	var b_w: int = int(team_wins["B"])
+	var match_over: bool = a_w >= WINS_TO_CHAMPION or b_w >= WINS_TO_CHAMPION or current_pvp_round >= MAX_PVP_ROUNDS
+	var wid: String = win_team
+	var wname: String = team_name(win_team) if win_team != "" else "무승부"
+	if match_over:
+		if a_w == b_w:
+			wid = ""
+			wname = "무승부"
+		else:
+			wid = "A" if a_w > b_w else "B"
+			wname = team_name(wid)
+
 	var finished_round: int = current_pvp_round
 	if not match_over:
 		current_pvp_round += 1
@@ -608,6 +679,7 @@ func _finish_pvp_round() -> void:
 		"round": finished_round,
 		"over": match_over,
 		"players": players,
+		"twins": team_wins,
 	})
 	if not match_over:
 		_awaiting_ready = true
