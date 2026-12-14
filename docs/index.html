@@ -1,6 +1,32 @@
 <!DOCTYPE html>
 <html lang="ko">
 	<head>
+<meta name="snowpark-build" content="20261214025537">
+<!-- snowpark-autoreload -->
+<script>
+(function () {
+  var meta = document.querySelector('meta[name="snowpark-build"]');
+  var mine = meta ? meta.getAttribute('content') : '';
+  function check() {
+    fetch('/version.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.build && mine && d.build !== mine) {
+          var key = 'snowpark-reloaded-' + d.build;
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            location.reload();
+          }
+        }
+      })
+      .catch(function () {});
+  }
+  check();
+  setInterval(check, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+})();
+</script>
+
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>4반의눈대전</title>
