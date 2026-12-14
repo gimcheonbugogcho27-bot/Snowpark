@@ -57,6 +57,7 @@ func _ready() -> void:
 	my_id = "p_%d_%d" % [randi() % 900000 + 100000, Time.get_ticks_msec() % 10000]
 	mqtt.mqtt_connected.connect(_on_mqtt_connected)
 	mqtt.stage.connect(_on_mqtt_stage)
+	mqtt.room_missing.connect(_on_room_missing)
 	mqtt.mqtt_subscribed.connect(_on_mqtt_subscribed)
 	mqtt.mqtt_disconnected.connect(_on_mqtt_disconnected)
 	mqtt.mqtt_message.connect(_on_mqtt_message)
@@ -142,21 +143,24 @@ func disconnect_room() -> void:
 func _start_broker_connect() -> void:
 	_broker_idx = 0
 	_connect_timeout = 0.0
-	status_changed.emit("중계 서버 연결 중...", false)
-	var err: Error = mqtt.connect_broker(_brokers[0])
-	if err != OK:
-		_try_next_broker("연결 실패, 예비 채널 시도 중...")
+	if is_host:
+		# 방장 PC가 허브 역할: 방 코드를 알리고 참가자들을 기다립니다
+		status_changed.emit("방 [%s] 만드는 중..." % room_code, false)
+		mqtt.open_host(room_code)
+		return
+	status_changed.emit("방 [%s] 찾는 중..." % room_code, false)
+	mqtt.connect_room(room_code)
 
 
-func _try_next_broker(msg: String) -> void:
-	_broker_idx += 1
+func _on_room_missing() -> void:
+	mqtt.close()
+	status_changed.emit("방 코드 [%s]를 찾을 수 없습니다. 방장 PC의 게임이 열려 있는지 확인하세요." % room_code, true)
+
+
+func _try_next_broker(_msg: String) -> void:
 	_connect_timeout = 0.0
-	if _broker_idx < _brokers.size():
-		status_changed.emit(msg, false)
-		mqtt.connect_broker(_brokers[_broker_idx])
-	else:
-		mqtt.close()
-		status_changed.emit("교실 중계 PC를 찾을 수 없습니다. 선생님 PC에서 중계 프로그램이 켜져 있는지 확인해 주세요.", true)
+	mqtt.close()
+	status_changed.emit("방장 PC에 연결하지 못했습니다. 방장 PC의 게임이 켜져 있는지 확인하고 다시 시도하세요.", true)
 
 
 func _on_mqtt_stage(text: String) -> void:
