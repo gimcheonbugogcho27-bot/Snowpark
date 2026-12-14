@@ -41,7 +41,10 @@
   const KEY = "sb_publishable_bpbcOBeUWq_aW8pKCRit4Q_KMhUb9mL";
   const TABLE = "/rest/v1/snow_park_signal";
   const HUB_ID = "hub";
-  const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+  const ICE = { iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" }
+  ] };
   const SIGNAL_MS = 600;
   const CLEAN_MS = 60000;
   const STALE_SEC = 120;

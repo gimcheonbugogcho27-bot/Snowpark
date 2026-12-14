@@ -16,7 +16,10 @@ const SIGNAL_POLL_SEC: float = 0.6
 const SIGNAL_TABLE: String = "/rest/v1/snow_park_signal"
 ## 데스크톱·안드로이드 빌드는 학교 네트워크가 Supabase 직접 요청을 막을 수 있어 Render 프록시를 거칩니다.
 const NATIVE_SIGNAL_BASE: String = "https://snowpark-signal.onrender.com/sig"
-const ICE_CONFIG: Dictionary = {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
+const ICE_CONFIG: Dictionary = {"iceServers": [
+	{"urls": ["stun:stun.l.google.com:19302"]},
+	{"urls": ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"], "username": "openrelayproject", "credential": "openrelayproject"},
+]}
 
 var is_mqtt_ready: bool = false
 var connecting: bool = false
