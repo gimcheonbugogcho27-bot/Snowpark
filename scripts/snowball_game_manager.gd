@@ -196,6 +196,9 @@ func _ready() -> void:
 	var decor := ChristmasDecor.new()
 	decor.name = "ChristmasDecor"
 	get_parent().call_deferred("add_child", decor)
+	var village := SnowVillage.new()
+	village.name = "SnowVillage"
+	get_parent().call_deferred("add_child", village)
 	sun = get_node_or_null(sun_path) as DirectionalLight3D
 	world_env = get_node_or_null(env_path) as WorldEnvironment
 
@@ -455,6 +458,11 @@ func _apply_round_atmosphere(round_num: int) -> void:
 		return
 	var env: Environment = world_env.environment
 	var sky_mat: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial if env.sky else null
+
+	# 설경 사진 하늘은 색 대신 밝기로 분위기를 바꾼다
+	var photo_sky: PanoramaSkyMaterial = env.sky.sky_material as PanoramaSkyMaterial if env.sky else null
+	if photo_sky:
+		photo_sky.energy_multiplier = 0.8 if round_num <= 2 else (0.35 if round_num <= 4 else 0.2)
 
 	if round_num <= 2:
 		# 크리스마스 이브 저녁: 남색 하늘과 따뜻한 노을빛 지평선
